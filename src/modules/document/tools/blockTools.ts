@@ -1,3 +1,4 @@
+import { preview } from '../../transfer/preview.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { formatErrorMessage } from '../../../utils/error.js';
@@ -21,7 +22,7 @@ import {
   StartIndexSchema,
   EndIndexSchema,
   BlockTextUpdatesArraySchema,
-  BlockConfigSchema,
+  BlockConfigsSchema,
   MediaIdSchema,
   MediaExtraSchema,
   ImagesArraySchema,
@@ -60,7 +61,7 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
       documentId: DocumentIdSchema,
       parentBlockId: ParentBlockIdSchema,
       index: IndexSchema,
-      blocks: z.array(BlockConfigSchema).describe(
+      blocks: BlockConfigsSchema.describe(
         'Array of block configurations to create. Pass as a JSON array, not a serialized string.\n' +
           'Example: [{blockType:"text",options:{text:{textStyles:[{text:"Hello",style:{bold:true}}]}}},{blockType:"heading",options:{heading:{level:1,content:"My Title"}}}]'
       ),
@@ -104,17 +105,24 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
 
   server.tool(
     'get_feishu_image_resource',
-    'Downloads an image resource from Feishu by its media ID and returns binary image data. To get the mediaId, extract block.image.token from an image block (block_type=27) returned by get_feishu_document_blocks.',
+    'Preview an image using block.image.token from get_feishu_document_blocks (block_type=27). For file attachments or saving to disk use download_feishu_attachments (transfer module).',
     {
       mediaId: MediaIdSchema,
       extra: MediaExtraSchema,
+      thumbnail:z.number().int().min(64).max(1600).optional().describe('Max side in pixels. Omit for original.'),
     },
-    async ({ mediaId, extra = '' }) => {
+    async ({ mediaId, extra = '', thumbnail }) => {
       try {
         const imageBuffer = await getImageResource(mediaId, extra, feishuService);
-        const base64Image = imageBuffer.toString('base64');
         const mimeType = detectMimeType(imageBuffer);
-        return { content: [{ type: 'image', mimeType, data: base64Image }] };
+        if (!mimeType.startsWith('image/')) {
+          return errorResponse('This resource cannot be previewed as an image. Use download_feishu_attachments with the same mediaId as fileToken and the original fileName.');
+        }
+        if(thumbnail) {
+          const data=await preview(imageBuffer,'image',0,thumbnail);
+          return {content:[{type:'image',mimeType:'image/jpeg',data:data.toString('base64')}]};
+        }
+        return { content: [{ type: 'image', mimeType, data: imageBuffer.toString('base64') }] };
       } catch (error) {
         Logger.error(`获取飞书图片资源失败:`, error);
         return errorResponse(`获取飞书图片资源失败: ${formatErrorMessage(error)}`);
@@ -132,7 +140,7 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
     async ({ documentId, images }) => {
       try {
         const results = await uploadAndBindImageToBlock({ documentId, images }, feishuService);
-        return { content: [{ type: 'text', text: JSON.stringify(results, null, 2) }] };
+        return { isError: results.some(result => result.error), content: [{ type: 'text', text: JSON.stringify(results, null, 2) }] };
       } catch (error) {
         Logger.error(`批量上传图片并绑定到块失败:`, error);
         return errorResponse(`批量上传图片并绑定到块失败: ${formatErrorMessage(error)}`);
@@ -197,6 +205,7 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
       try {
         const result = await fillWhiteboardWithPlantuml({ whiteboards }, feishuService);
         return {
+          isError: result.failed > 0,
           content: [
             {
               type: 'text',

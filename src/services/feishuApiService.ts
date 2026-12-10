@@ -20,6 +20,10 @@ import {
 } from '../modules/task/services/FeishuTaskService.js';
 import { FeishuCalendarService } from '../modules/calendar/services/FeishuCalendarService.js';
 import { FeishuMemberService } from '../modules/member/services/FeishuMemberService.js';
+import { FeishuSheetsService } from '../modules/sheets/FeishuSheetsService.js';
+import { FeishuBitableService } from '../modules/bitable/FeishuBitableService.js';
+import { FeishuTransferService } from '../modules/transfer/FeishuTransferService.js';
+import { formatErrorMessage } from '../utils/error.js';
 
 /**
  * 飞书 API 服务门面（Facade）
@@ -50,6 +54,9 @@ export class FeishuApiService {
     private readonly taskService: FeishuTaskService,
     private readonly calendarService: FeishuCalendarService,
     private readonly memberService: FeishuMemberService,
+    private readonly sheetsService: FeishuSheetsService,
+    private readonly bitableService: FeishuBitableService,
+    private readonly transferService: FeishuTransferService,
   ) {}
 
   /** 组装所有领域服务并返回 FeishuApiService 新实例 */
@@ -74,6 +81,9 @@ export class FeishuApiService {
       taskService,
       calendarService,
       memberService,
+      new FeishuSheetsService(authService),
+      new FeishuBitableService(authService),
+      new FeishuTransferService(authService),
     );
   }
 
@@ -86,6 +96,242 @@ export class FeishuApiService {
       FeishuApiService.instance = FeishuApiService.createInstance();
     }
     return FeishuApiService.instance;
+  }
+
+  public updateSheet(...args: Parameters<FeishuSheetsService['updateSheet']>) {
+    return this.sheetsService.updateSheet(...args);
+  }
+
+  public editSheetDimensions(
+    ...args: Parameters<FeishuSheetsService['editDimensions']>
+  ) {
+    return this.sheetsService.editDimensions(...args);
+  }
+
+  public mergeSheetCells(
+    ...args: Parameters<FeishuSheetsService['mergeCells']>
+  ) {
+    return this.sheetsService.mergeCells(...args);
+  }
+
+  public styleSheetCells(
+    ...args: Parameters<FeishuSheetsService['styleCells']>
+  ) {
+    return this.sheetsService.styleCells(...args);
+  }
+
+  public getSheetFilter(...args: Parameters<FeishuSheetsService['getFilter']>) {
+    return this.sheetsService.getFilter(...args);
+  }
+
+  public setSheetFilter(...args: Parameters<FeishuSheetsService['setFilter']>) {
+    return this.sheetsService.setFilter(...args);
+  }
+
+  public upsertSheetRows(
+    ...args: Parameters<FeishuSheetsService['upsertRows']>
+  ) {
+    return this.sheetsService.upsertRows(...args);
+  }
+
+  public createBitableField(
+    ...args: Parameters<FeishuBitableService['createField']>
+  ) {
+    return this.bitableService.createField(...args);
+  }
+
+  public updateBitableField(
+    ...args: Parameters<FeishuBitableService['updateField']>
+  ) {
+    return this.bitableService.updateField(...args);
+  }
+
+  public deleteBitableField(
+    ...args: Parameters<FeishuBitableService['deleteField']>
+  ) {
+    return this.bitableService.deleteField(...args);
+  }
+
+  public listBitableViews(
+    ...args: Parameters<FeishuBitableService['listViews']>
+  ) {
+    return this.bitableService.listViews(...args);
+  }
+
+  public getBitableView(...args: Parameters<FeishuBitableService['getView']>) {
+    return this.bitableService.getView(...args);
+  }
+
+  public createBitableView(
+    ...args: Parameters<FeishuBitableService['createView']>
+  ) {
+    return this.bitableService.createView(...args);
+  }
+
+  public updateBitableView(
+    ...args: Parameters<FeishuBitableService['updateView']>
+  ) {
+    return this.bitableService.updateView(...args);
+  }
+
+  public deleteBitableView(
+    ...args: Parameters<FeishuBitableService['deleteView']>
+  ) {
+    return this.bitableService.deleteView(...args);
+  }
+
+  public upsertBitableRecords(
+    ...args: Parameters<FeishuBitableService['upsertRecords']>
+  ) {
+    return this.bitableService.upsertRecords(...args);
+  }
+
+  public importTableFile(
+    ...args: Parameters<FeishuTransferService['importTable']>
+  ) {
+    return this.transferService.importTable(...args);
+  }
+
+  public exportTableFile(
+    ...args: Parameters<FeishuTransferService['exportTable']>
+  ) {
+    return this.transferService.exportTable(...args);
+  }
+
+  public getTableTransferStatus(
+    ...args: Parameters<FeishuTransferService['transferStatus']>
+  ) {
+    return this.transferService.transferStatus(...args);
+  }
+
+  public readAttachment(...args: Parameters<FeishuTransferService['readAttachment']>) {
+    return this.transferService.readAttachment(...args);
+  }
+
+  public downloadAttachments(
+    ...args: Parameters<FeishuTransferService['downloadAttachments']>
+  ) {
+    return this.transferService.downloadAttachments(...args);
+  }
+
+  public downloadTableExport(
+    ...args: Parameters<FeishuTransferService['downloadExport']>
+  ) {
+    return this.transferService.downloadExport(...args);
+  }
+
+  public createSpreadsheet(...args: Parameters<FeishuSheetsService['createSpreadsheet']>) {
+    return this.sheetsService.createSpreadsheet(...args);
+  }
+
+  public listSheets(...args: Parameters<FeishuSheetsService['listSheets']>) {
+    return this.sheetsService.listSheets(...args);
+  }
+
+  public readSheetCells(...args: Parameters<FeishuSheetsService['readCells']>) {
+    return this.sheetsService.readCells(...args);
+  }
+
+  public writeSheetCells(...args: Parameters<FeishuSheetsService['writeCells']>) {
+    return this.sheetsService.writeCells(...args);
+  }
+
+  public appendSheetRows(...args: Parameters<FeishuSheetsService['appendRows']>) {
+    return this.sheetsService.appendRows(...args);
+  }
+
+  public addSheet(...args: Parameters<FeishuSheetsService['addSheet']>) {
+    return this.sheetsService.addSheet(...args);
+  }
+
+  public createBitable(...args: Parameters<FeishuBitableService['createBase']>) {
+    return this.bitableService.createBase(...args);
+  }
+
+  public listBitableTables(...args: Parameters<FeishuBitableService['listTables']>) {
+    return this.bitableService.listTables(...args);
+  }
+
+  public createBitableTable(...args: Parameters<FeishuBitableService['createTable']>) {
+    return this.bitableService.createTable(...args);
+  }
+
+  public listBitableFields(...args: Parameters<FeishuBitableService['listFields']>) {
+    return this.bitableService.listFields(...args);
+  }
+
+  public searchBitableRecords(...args: Parameters<FeishuBitableService['searchRecords']>) {
+    return this.bitableService.searchRecords(...args);
+  }
+
+  public checkBitableFields(...args: Parameters<FeishuBitableService['checkFields']>) {
+    return this.bitableService.checkFields(...args);
+  }
+
+  public createBitableRecords(...args: Parameters<FeishuBitableService['createRecords']>) {
+    return this.bitableService.createRecords(...args);
+  }
+
+  public updateBitableRecords(...args: Parameters<FeishuBitableService['updateRecords']>) {
+    return this.bitableService.updateRecords(...args);
+  }
+
+  public deleteBitableRecords(...args: Parameters<FeishuBitableService['deleteRecords']>) {
+    return this.bitableService.deleteRecords(...args);
+  }
+
+  public getPrimaryCalendar(
+    ...args: Parameters<FeishuCalendarService['primary']>
+  ) {
+    return this.calendarService.primary(...args);
+  }
+
+  public listCalendars(
+    ...args: Parameters<FeishuCalendarService['listCalendars']>
+  ) {
+    return this.calendarService.listCalendars(...args);
+  }
+
+  public listCalendarEvents(
+    ...args: Parameters<FeishuCalendarService['listEvents']>
+  ) {
+    return this.calendarService.listEvents(...args);
+  }
+
+  public getCalendarEvent(
+    ...args: Parameters<FeishuCalendarService['getEvent']>
+  ) {
+    return this.calendarService.getEvent(...args);
+  }
+
+  public getCalendarInstances(
+    ...args: Parameters<FeishuCalendarService['instances']>
+  ) {
+    return this.calendarService.instances(...args);
+  }
+
+  public createCalendarEvent(
+    ...args: Parameters<FeishuCalendarService['createEvent']>
+  ) {
+    return this.calendarService.createEvent(...args);
+  }
+
+  public updateCalendarEvent(
+    ...args: Parameters<FeishuCalendarService['updateEvent']>
+  ) {
+    return this.calendarService.updateEvent(...args);
+  }
+
+  public deleteCalendarEvent(
+    ...args: Parameters<FeishuCalendarService['deleteEvent']>
+  ) {
+    return this.calendarService.deleteEvent(...args);
+  }
+
+  public getCalendarFreeBusy(
+    ...args: Parameters<FeishuCalendarService['freeBusy']>
+  ) {
+    return this.calendarService.freeBusy(...args);
   }
 
   // ─── 文档服务委托 ─────────────────────────────────────────────────
@@ -226,8 +472,8 @@ export class FeishuApiService {
    * 获取指定文件夹内的文件和子文件夹列表
    * @see FeishuFoldService.getFolderFileList
    */
-  public async getFolderFileList(folderToken: string, orderBy: string = 'EditedTime', direction: string = 'DESC'): Promise<any> {
-    return this.foldService.getFolderFileList(folderToken, orderBy, direction);
+  public async getFolderFileList(folderToken: string, orderBy: string = 'EditedTime', direction: string = 'DESC', pageToken?: string, pageSize: number = 200): Promise<any> {
+    return this.foldService.getFolderFileList(folderToken, orderBy, direction, pageToken, pageSize);
   }
 
   /**
@@ -457,7 +703,7 @@ export class FeishuApiService {
         await this.taskService.deleteTask(guid);
         deleted.push(guid);
       } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = formatErrorMessage(e);
         errors.push({ taskGuid: guid, error: msg });
       }
     }
