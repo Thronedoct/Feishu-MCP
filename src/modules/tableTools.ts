@@ -19,13 +19,16 @@ export function logTool(
   else Logger.warn(label, metrics);
 }
 
-function diagnostic(error: unknown) {
+function diagnostic(error: unknown, toolName: string) {
   const e = error as {
     apiError?: { code: number };
     status?: number;
     code?: number;
   };
   const code = e?.apiError?.code ?? e?.code ?? e?.status;
+  const download =
+    toolName === 'download_feishu_attachments' ||
+    toolName === 'read_feishu_attachment';
   const guides: Record<string, string> = {
     91402:
       'Reopen the original Base or Wiki URL. Verify access. Never guess tokens.',
@@ -35,7 +38,9 @@ function diagnostic(error: unknown) {
     1254042: 'List views for the selected table.',
     99991663: 'Refresh user authorization.',
     99991672: 'Check app scopes and user grants.',
-    403: 'Check sharing permissions and app scopes.',
+    403: download
+      ? 'Check file download rights. Use file for Wiki obj_type=file, media for embedded attachments and the full URL for protected Base fields.'
+      : 'Check sharing permissions and app scopes.',
     401: 'Refresh authorization.',
     99991400: 'Rate limited. Wait before reading again.',
     429: 'Rate limited. Wait before reading again.',
@@ -121,7 +126,7 @@ export function registerTableTools(
           logTool(tool.name, stats?.failed ? 'partial' : 'ok', metrics);
           return { content: [{ type: 'text', text }] };
         } catch (error) {
-          const info = diagnostic(error);
+          const info = diagnostic(error, tool.name);
           logTool(tool.name, 'failed', {
             id,
             ms: Date.now() - start,

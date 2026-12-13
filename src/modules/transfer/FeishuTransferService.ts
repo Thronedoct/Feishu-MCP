@@ -18,33 +18,56 @@ import FormData from 'form-data';
 import { FeishuBaseApiService } from '../../services/feishu/FeishuBaseApiService.js';
 import { resolveTableToken, targetId } from '../../utils/tableReference.js';
 import { formatErrorMessage } from '../../utils/error.js';
+import type { ApiError } from '../../services/baseService.js';
 
-export interface Attachment {
-  recordId?: string;
-  field?: string;
+interface DownloadReference {
   fileToken: string;
-  fileName: string;
+  resourceType?: 'file' | 'media';
   extra?: string;
 }
 
-export function mediaReference({ fileToken, extra }: Attachment) {
-  if (/^[\w-]+$/.test(fileToken)) return { token: fileToken, extra };
-  // Extract permission metadata only. Never send credentials to a supplied URL.
+export interface Attachment extends DownloadReference {
+  recordId?: string;
+  field?: string;
+  fileName: string;
+}
+
+// Parse locally. All authenticated requests go to the configured API host.
+function parseReference({ fileToken, resourceType, extra }: DownloadReference) {
+  if (/^[\w-]+$/.test(fileToken))
+    return { token: fileToken, type: resourceType, extra };
   const url = URL.parse(fileToken);
-  const match = url?.pathname.match(
-    /^\/open-apis\/drive\/v1\/medias\/([\w-]+)\/download$/,
-  );
   if (
-    !url ||
-    !match ||
-    !['https://open.feishu.cn', 'https://open.larksuite.com'].includes(
-      url.origin,
-    )
-  )
-    throw new Error(
-      'Expected file.token, file_token or a Feishu media download URL.',
+    url?.protocol === 'https:' &&
+    !url.username &&
+    !url.password &&
+    !url.port
+  ) {
+    const api = url.pathname.match(
+      /^\/open-apis\/drive\/v1\/(medias|files)\/([\w-]+)\/download$/,
     );
-  return { token: match[1], extra: extra ?? url.searchParams.get('extra') };
+    if (
+      api &&
+      ['open.feishu.cn', 'open.larksuite.com'].includes(url.hostname)
+    ) {
+      return {
+        token: api[2],
+        type: api[1] === 'files' ? 'file' : 'media',
+        extra: extra ?? url.searchParams.get('extra'),
+      };
+    }
+    const link = url.pathname.match(/^\/(wiki|file)\/([\w-]+)\/?$/);
+    if (link && /(^|\.)(feishu\.cn|larksuite\.com)$/.test(url.hostname))
+      return { token: link[2], type: link[1], extra };
+  }
+  throw new Error(
+    'Expected a file token, Feishu Wiki/file link or download URL.',
+  );
+}
+
+function downloadCode(error: unknown): number | undefined {
+  const e = error as ApiError;
+  return e?.apiError?.code ?? e?.status;
 }
 
 function validateFileName(fileName: string) {
@@ -75,25 +98,63 @@ export async function importPath(localPath: string): Promise<string> {
   return resolved;
 }
 export class FeishuTransferService extends FeishuBaseApiService {
+  private async openDownload(ref: DownloadReference): Promise<Readable> {
+    let { token, type, extra } = parseReference(ref);
+    if (type === 'wiki') {
+      const { node } = await this.get<{
+        node: { obj_type: string; obj_token: string };
+      }>('/wiki/v2/spaces/get_node', { token });
+      if (node.obj_type !== 'file')
+        throw new Error(
+          `Wiki type ${node.obj_type} requires its online document reader or export tool.`,
+        );
+      if (!node.obj_token || !/^[\w-]+$/.test(node.obj_token))
+        throw new Error('Missing or invalid Wiki file token.');
+      token = node.obj_token;
+      type = 'file';
+    }
+    if (ref.resourceType && type !== ref.resourceType)
+      throw new Error('resourceType conflicts with the download URL.');
+    if (type === 'file' && extra)
+      throw new Error('extra is only supported for embedded media.');
+
+    const download = (kind: 'files' | 'medias') =>
+      this.request<Readable>(
+        `/drive/v1/${kind}/${token}/download`,
+        'GET',
+        extra ? { extra } : undefined,
+        true,
+        {},
+        'stream',
+      );
+    if (type === 'file') return download('files');
+    if (type === 'media' || extra) return download('medias');
+
+    // Old callers supplied only an opaque token. A bare HTTP 403/404 from
+    // medias can mean a Drive file. Never retry a specific Feishu error.
+    try {
+      return await download('medias');
+    } catch (error) {
+      const code = downloadCode(error);
+      if (code !== 403 && code !== 404) throw error;
+      try {
+        return await download('files');
+      } catch (fileError) {
+        // Preserve the original denial if the token isn't a Drive file.
+        if (code === 403 && downloadCode(fileError) === 404) throw error;
+        throw fileError;
+      }
+    }
+  }
+
   async readAttachment(
     fileToken: string,
     extra: string | undefined,
     offset: number,
     limit: number,
+    resourceType?: DownloadReference['resourceType'],
   ) {
-    const { token, extra: permission } = mediaReference({
-      fileToken,
-      fileName: '',
-      extra,
-    });
-    const stream = await this.request<Readable>(
-      '/drive/v1/medias/' + token + '/download',
-      'GET',
-      permission ? { extra: permission } : undefined,
-      true,
-      {},
-      'stream',
-    );
+    const stream = await this.openDownload({ fileToken, extra, resourceType });
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of stream) {
@@ -113,19 +174,11 @@ export class FeishuTransferService extends FeishuBaseApiService {
     rename: boolean,
   ) {
     validateFileName(file.fileName);
-    const { token, extra } = mediaReference(file);
     const { name, ext } = path.parse(file.fileName);
     const dir = await mkdtemp(path.join(root, '.download-'));
     try {
       const temp = path.join(dir, 'content');
-      const stream = await this.request<Readable>(
-        `/drive/v1/medias/${token}/download`,
-        'GET',
-        extra ? { extra } : undefined,
-        true,
-        {},
-        'stream',
-      );
+      const stream = await this.openDownload(file);
       await pipeline(
         stream,
         createWriteStream(temp, { flags: 'wx', mode: 0o600 }),
@@ -181,13 +234,20 @@ export class FeishuTransferService extends FeishuBaseApiService {
           fileName,
           recordId: file.recordId,
           field: file.field,
+          code: downloadCode(error),
           error: message,
         });
       }
     }
-    const downloaded = results.filter((item) => 'localPath' in item).length;
-    if (!downloaded) throw new Error(JSON.stringify(results));
-    return { downloaded, failed: files.length - downloaded, results };
+    const failures = results.filter((item) => 'error' in item);
+    const downloaded = results.length - failures.length;
+    if (!downloaded) {
+      const codes = new Set(failures.map((result) => result.code));
+      throw Object.assign(new Error(JSON.stringify(results)), {
+        code: codes.size === 1 ? failures[0].code : undefined,
+      });
+    }
+    return { downloaded, failed: failures.length, results };
   }
 
   async importTable(

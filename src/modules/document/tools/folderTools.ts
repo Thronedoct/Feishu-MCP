@@ -37,7 +37,7 @@ export function registerFolderTools(server: McpServer, feishuService: FeishuApiS
 
   server.tool(
     'get_feishu_folder_files',
-    'Retrieves a list of files and subfolders in a specified folder or wiki space node. Supports two modes: (1) Feishu Drive folder mode: use folderToken to get files in a Feishu Drive folder. (2) Wiki space node mode: use wikiContext with spaceId (and optional parentNodeToken) to get documents under a wiki space node. If parentNodeToken is not provided, retrieves nodes from the root of the wiki space. Only one mode can be used at a time - provide either folderToken OR wikiContext.',
+    'Retrieves a list of files and subfolders in a specified folder or wiki space node. Supports two modes: (1) Feishu Drive folder mode: use folderToken to get files in a Feishu Drive folder. (2) Wiki space node mode: use wikiContext with spaceId (and optional parentNodeToken) to get documents under a wiki space node. If parentNodeToken is not provided, retrieves nodes from the root of the wiki space. Provide either folderToken or wikiContext. For obj_type=file, pass obj_token as fileToken with resourceType=file to download_feishu_attachments or read_feishu_attachment.',
     {
       folderToken: FolderTokenOptionalSchema,
       wikiContext: WikiSpaceNodeContextSchema,

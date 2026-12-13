@@ -313,7 +313,17 @@ feishu-tool create_feishu_document '{"title": "测试文档"}'
 - 图片用 `get_feishu_image_resource`，可传 `thumbnail` 指定 64–1600 像素的最大边长。省略时保留原图。
 - 附件提取和缩略图需要系统可执行的 Python 3.10+，PDF 需要 pypdf，图片需要 Pillow。用 `python3 -I -c "import pypdf, PIL"` 检查安装。Windows 对应命令为 `python -I`。预览子进程只读标准输入，限制 20 MiB 输入和 12 秒运行时间。Linux 另限制 512 MiB 地址空间和 8 秒 CPU 时间。普通下载无须 Python。
 
-#### 下载附件
+#### 下载独立文件和附件
+
+下载和预览共用 `fileToken` 和可选的 `resourceType`。混合下载时在每个文件上分别指定类型。
+
+| 来源 | `fileToken` | `resourceType` |
+| --- | --- | --- |
+| 知识库独立文件（`obj_type=file`） | `obj_token` 或完整的 `/wiki/` 链接，不能直接传 `node_token` | `file` |
+| 云空间独立文件 | 文件的 `token` 或 `/file/` 链接 | `file` |
+| 文档内嵌附件、多维表格附件 | `file.token`、`file_token` 或飞书返回的素材下载链接 | `media` |
+
+完整链接会自动识别类型。旧调用只提供裸标识时会先尝试素材接口，仅在收到通用 HTTP 403 或 404 时再试一次独立文件接口。明确指定类型、带有权限参数或收到具体飞书业务错误时不会切换接口。在线文档请使用对应的阅读或导出工具。旧版 `.doc` 可下载，正文预览需先转换成 DOCX。
 
 启用 `transfer` 后，调用 `download_feishu_attachments` 可将 1 至 30 个附件保存到 MCP 服务所在机器的 `FEISHU_FILE_ROOT`。文档用 `get_feishu_document_blocks` 取 `file.token`，多维表格用 `search_feishu_bitable_records` 取附件字段里的 `file_token` 和 `name`。遇到高级权限，将飞书返回的完整素材下载 `url` 作为 `fileToken` 传入，工具会提取 `extra` 并通过已配置的飞书接口下载。当前账号仍须拥有下载权限。
 

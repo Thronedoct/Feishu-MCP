@@ -5,32 +5,39 @@ import type { Attachment } from './FeishuTransferService.js';
 import { z } from 'zod';
 import { tableTool } from '../tableTools.js';
 const kind = z.enum(['sheet', 'bitable']);
+const downloadInput = {
+  fileToken: z
+    .string()
+    .trim()
+    .min(1)
+    .describe(
+      'Wiki /wiki/ link or file obj_token, Drive /file/ link or token, document file.token, Base file_token or official download URL.',
+    ),
+  resourceType: z
+    .enum(['file', 'media'])
+    .optional()
+    .describe(
+      'Use file for standalone Drive files and Wiki obj_type=file (obj_token, never node_token). Use media for embedded files or images. Links resolve automatically.',
+    ),
+  extra: z
+    .string()
+    .optional()
+    .describe('Raw Base media permission JSON, without URL encoding.'),
+};
 export const transferTools = [
   tableTool(
     'download_feishu_attachments',
-    'Save up to 30 attachments in FEISHU_FILE_ROOT. Pass files OR source with original Base URL and attachment field. For text use read_feishu_attachment. Does not export online docs.',
+    'Save up to 30 Drive/Wiki files or embedded attachments in FEISHU_FILE_ROOT. For Wiki obj_type=file use resourceType=file and obj_token. Pass files OR source with the original Base URL and attachment field. For text use read_feishu_attachment. Does not export online docs.',
     {
       files: z
         .array(
           z.object({
-            fileToken: z
-              .string()
-              .trim()
-              .min(1)
-              .describe(
-                'Document file.token, Base file_token or Feishu media download URL.',
-              ),
+            ...downloadInput,
             fileName: z
               .string()
               .min(1)
               .describe(
                 'Unique local filename with the original extension, no directories.',
-              ),
-            extra: z
-              .string()
-              .optional()
-              .describe(
-                'Optional raw permission JSON from Feishu, without URL encoding.',
               ),
           }),
         )
@@ -99,6 +106,7 @@ export const transferTools = [
             field,
             fileName: file.name,
             fileToken: file.url || file.file_token,
+            resourceType: 'media',
           });
         }
       }
@@ -122,15 +130,21 @@ export const transferTools = [
   ),
   tableTool(
     'read_feishu_attachment',
-    'Extract text from DOCX, PPTX, XLSX, PDF or UTF-8 (20 MiB). Pass file_token or Feishu media URL. Continue with nextOffset. No OCR.',
+    'Extract text from Drive/Wiki files or embedded media (DOCX, PPTX, XLSX, PDF or UTF-8, 20 MiB). Use resourceType=file for Wiki file obj_token. Continue with nextOffset. No OCR. Download legacy .doc files instead.',
     {
-      fileToken: z.string().min(1),
-      extra: z.string().optional(),
+      ...downloadInput,
       offset: z.number().int().nonnegative().default(0),
       limit: z.number().int().min(1).max(32000).default(8000),
     },
     true,
-    (p, api) => api.readAttachment(p.fileToken, p.extra, p.offset, p.limit),
+    (p, api) =>
+      api.readAttachment(
+        p.fileToken,
+        p.extra,
+        p.offset,
+        p.limit,
+        p.resourceType,
+      ),
   ),
   tableTool(
     'import_feishu_table_file',
