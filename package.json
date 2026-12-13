@@ -1,6 +1,6 @@
 {
   "name": "feishu-mcp",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Model Context Protocol server for Feishu integration",
   "type": "module",
   "main": "dist/index.js",
@@ -13,7 +13,11 @@
     "dist",
     "tool-schemas",
     "scripts/preview.py",
-    "README.md"
+    "README.md",
+    "!dist/**/*.test.js",
+    "CHANGELOG.md",
+    "docs/tools.md",
+    "integrations/astrbot_plugin_feishu_access"
   ],
   "scripts": {
     "build": "tsc && tsc-alias",
@@ -29,14 +33,17 @@
     "inspect": "pnpx @modelcontextprotocol/inspector",
     "prepare": "pnpm run build",
     "pub:release": "pnpm build && npm publish",
-    "pub:test": "pnpm build && npm publish --tag test"
+    "pub:test": "pnpm build && npm publish --tag test",
+    "tools:docs": "node scripts/generate-tools.mjs",
+    "tools:check": "node scripts/generate-tools.mjs --check",
+    "test:readers": "python -B -m unittest discover -s tests"
   },
   "engines": {
     "node": "^24.0.0"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/cso1z/Feishu-MCP.git"
+    "url": "https://github.com/Thronedoct/Feishu-MCP.git"
   },
   "keywords": [
     "feishu",

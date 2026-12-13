@@ -1,5 +1,26 @@
 # 飞书 MCP 服务器
 
+本仓库维护独立的 [Thronedoct 版本](https://github.com/Thronedoct/Feishu-MCP/releases)。使用本仓库的构建或发行包，npm 上的同名包可能具有不同的功能。保留原项目的许可证与致谢。
+
+- [0.4.0 发布说明](CHANGELOG.md)
+- [按模块生成的工具清单](docs/tools.md)
+- [身份、访问范围、预览和 AstrBot 配置](docs/operations.md)
+
+### 从分享链接开始
+
+将 `resources` 加入 `FEISHU_ENABLED_MODULES`，同时启用需要访问的业务模块。没有明确目标时先调用 `inspect_feishu_resource`。原链接中的表、视图、工作表和选区都应保留。`inspect_feishu_table` 返回表结构与样本，`read_feishu_resource` 支持按范围或游标阅读，`list_feishu_attachments` 可以列出附件或知识库子文件。`check_feishu_access` 检查当前身份在该资源上的指定操作权限。
+
+```json
+{
+  "resource": "https://example.feishu.cn/wiki/example?table=tblExample&view=vewExample",
+  "mode": "summary",
+  "pageSize": 50
+}
+```
+
+请核对结果中的 `scope`、`complete`、`nextCursor` 或 `nextOffset`。读取选区只说明选区内的情况。知识库目录用 `wikiChildren=true`，独立文件用 `resourceType=file` 和 `obj_token`，嵌入素材用 `resourceType=media`。
+
+
 
 [![npm version](https://img.shields.io/npm/v/feishu-mcp?color=blue&label=npm)](https://www.npmjs.com/package/feishu-mcp)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
@@ -135,13 +156,13 @@
 ### 方式一：使用 NPM 快速运行
 
 ```bash
-npx feishu-mcp@latest --feishu-app-id=<你的飞书应用ID> --feishu-app-secret=<你的飞书应用密钥> --feishu-auth-type=<tenant/user> --enabled-modules=<document,task>
+node dist/index.js --stdio
 ```
 
 ### 方式二：本地运行
 1. **克隆仓库**
    ```bash
-   git clone https://github.com/cso1z/Feishu-MCP.git
+   git clone https://github.com/Thronedoct/Feishu-MCP.git
    cd Feishu-MCP
    ```
 
@@ -309,7 +330,7 @@ feishu-tool create_feishu_document '{"title": "测试文档"}'
 #### 按需阅读
 
 - 在线文档用 `get_feishu_document_blocks`，传 `mode=text` 阅读纯文本，`mode=attachments` 列出文件和图片。省略模式可取得原始块。
-- 附件用 `read_feishu_attachment`，传 `fileToken`。支持 UTF-8、DOCX、PPTX、XLSX 和有文字层的 PDF。正文用 `offset` 和 `limit` 分段取得，默认 8000 字符，上限 32000。把响应的 `nextOffset` 原样传回，值为 null 时结束。分段会重新获取源文件。提取不包含 OCR、公式求值或完整排版。
+- 附件用 `read_feishu_attachment`，传 `fileToken`。支持 UTF-8、DOCX、PPTX、XLSX 和有文字层的 PDF。正文用 `offset` 和 `limit` 分段取得，默认 8000 字符，上限 32000。把响应的 `nextOffset` 原样传回，值为 null 时结束。同一身份的分段请求可复用短时缓存。使用 `fresh=true` 重新读取，扫描 PDF 可显式选择本地 OCR。不会计算公式或重建原始排版。
 - 图片用 `get_feishu_image_resource`，可传 `thumbnail` 指定 64–1600 像素的最大边长。省略时保留原图。
 - 附件提取和缩略图需要系统可执行的 Python 3.10+，PDF 需要 pypdf，图片需要 Pillow。用 `python3 -I -c "import pypdf, PIL"` 检查安装。Windows 对应命令为 `python -I`。预览子进程只读标准输入，限制 20 MiB 输入和 12 秒运行时间。Linux 另限制 512 MiB 地址空间和 8 秒 CPU 时间。普通下载无须 Python。
 
@@ -323,7 +344,7 @@ feishu-tool create_feishu_document '{"title": "测试文档"}'
 | 云空间独立文件 | 文件的 `token` 或 `/file/` 链接 | `file` |
 | 文档内嵌附件、多维表格附件 | `file.token`、`file_token` 或飞书返回的素材下载链接 | `media` |
 
-完整链接会自动识别类型。旧调用只提供裸标识时会先尝试素材接口，仅在收到通用 HTTP 403 或 404 时再试一次独立文件接口。明确指定类型、带有权限参数或收到具体飞书业务错误时不会切换接口。在线文档请使用对应的阅读或导出工具。旧版 `.doc` 可下载，正文预览需先转换成 DOCX。
+完整链接会自动识别类型。旧调用只提供裸标识时会先尝试素材接口，仅在收到通用 HTTP 403 或 404 时再试一次独立文件接口。明确指定类型、带有权限参数或收到具体飞书业务错误时不会切换接口。在线文档请使用对应的阅读或导出工具。旧版 `.doc` 可下载，启用可选阅读器后也可提取正文。
 
 启用 `transfer` 后，调用 `download_feishu_attachments` 可将 1 至 30 个附件保存到 MCP 服务所在机器的 `FEISHU_FILE_ROOT`。文档用 `get_feishu_document_blocks` 取 `file.token`，多维表格用 `search_feishu_bitable_records` 取附件字段里的 `file_token` 和 `name`。遇到高级权限，将飞书返回的完整素材下载 `url` 作为 `fileToken` 传入，工具会提取 `extra` 并通过已配置的飞书接口下载。当前账号仍须拥有下载权限。
 

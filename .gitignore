@@ -43,6 +43,11 @@ scripts/*
 !scripts/preview.py
 !scripts/
 !scripts/run-tests.mjs
+!scripts/generate-tools.mjs
+__pycache__/
+*.pyc
+*.tgz
+feishu-files/
 .cursor
 .claude
 .npmrc
