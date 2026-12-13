@@ -4,7 +4,7 @@ import { Logger } from '../../utils/logger.js';
 import { Config } from '../../utils/config.js';
 import { TokenCacheManager } from '../../utils/auth/tokenCacheManager.js';
 import { getRequiredScopes } from '../constants/feishuScopes.js';
-import { ModuleRegistry } from '../../modules/ModuleRegistry.js';
+import { enabledModules as resolveModules } from '../../modules/enabled.js';
 
 export const FEISHU_SCOPE_VERSION = '3.0.0';
 
@@ -137,10 +137,7 @@ export class FeishuScopeValidator {
   ): Promise<void> {
     const config = Config.getInstance();
     const enabledIds = config.features.enabledModules;
-    const effectiveModules = ModuleRegistry.getEnabledModules(
-      enabledIds,
-      authType,
-    ).map((m) => m.id);
+    const effectiveModules = resolveModules(enabledIds, authType);
     const tokenCacheManager = TokenCacheManager.getInstance();
     const scopeKey = this.generateScopeKey(
       appId,

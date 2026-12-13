@@ -2,8 +2,8 @@ import { config as loadDotEnv } from 'dotenv';
 import { hideBin } from 'yargs/helpers';
 import yargs from 'yargs';
 import { Logger, LogLevel } from './logger.js';
-import { serverInfo } from '../mcp/feishuMcp.js';
-import { ModuleRegistry } from '../modules/ModuleRegistry.js';
+import { packageVersion } from './packageVersion.js';
+import { enabledModules as resolveModules } from '../modules/enabled.js';
 
 /**
  * 配置来源枚举
@@ -12,7 +12,7 @@ export enum ConfigSource {
   DEFAULT = 'default',
   ENV = 'env',
   CLI = 'cli',
-  FILE = 'file'
+  FILE = 'file',
 }
 
 /**
@@ -74,13 +74,13 @@ export interface FeaturesConfig {
  */
 export class Config {
   private static instance: Config;
-  
+
   public readonly server: ServerConfig;
   public readonly feishu: FeishuConfig;
   public readonly log: LogConfig;
   public readonly cache: CacheConfig;
   public readonly features: FeaturesConfig;
-  
+
   public readonly configSources: {
     [key: string]: ConfigSource;
   };
@@ -91,29 +91,29 @@ export class Config {
   private constructor() {
     // 确保在任何配置读取前加载.env文件
     loadDotEnv();
-    
+
     // 解析命令行参数
     const argv = this.parseCommandLineArgs();
-    
+
     // 初始化配置来源记录
     this.configSources = {};
-    
+
     // 配置服务器
     this.server = this.initServerConfig(argv);
-    
+
     // 配置飞书
     this.feishu = this.initFeishuConfig(argv);
-    
+
     // 配置日志
     this.log = this.initLogConfig(argv);
-    
+
     // 配置缓存
     this.cache = this.initCacheConfig(argv);
 
     // 配置功能模块
     this.features = this.initFeaturesConfig(argv);
   }
-  
+
   /**
    * 获取配置单例
    * @returns 配置实例
@@ -124,7 +124,7 @@ export class Config {
     }
     return Config.instance;
   }
-  
+
   /**
    * 解析命令行参数
    * @returns 解析后的参数对象
@@ -134,69 +134,72 @@ export class Config {
       .options({
         port: {
           type: 'number',
-          description: '服务器监听端口'
+          description: '服务器监听端口',
         },
         'bearer-token': {
           type: 'string',
-          description: 'MCP Bearer Token 认证令牌，设置后所有 HTTP/SSE 端点将要求 Authorization: Bearer <token>'
+          description:
+            'MCP Bearer Token 认证令牌，设置后所有 HTTP/SSE 端点将要求 Authorization: Bearer <token>',
         },
         'log-level': {
           type: 'string',
-          description: '日志级别 (debug, info, log, warn, error, none)'
+          description: '日志级别 (debug, info, log, warn, error, none)',
         },
         'feishu-app-id': {
           type: 'string',
-          description: '飞书应用ID'
+          description: '飞书应用ID',
         },
         'feishu-app-secret': {
           type: 'string',
-          description: '飞书应用密钥'
+          description: '飞书应用密钥',
         },
         'feishu-base-url': {
           type: 'string',
-          description: '飞书API基础URL'
+          description: '飞书API基础URL',
         },
         'feishu-auth-base-url': {
           type: 'string',
-          description: '飞书授权页面基础URL，默认 https://accounts.feishu.cn'
+          description: '飞书授权页面基础URL，默认 https://accounts.feishu.cn',
         },
         'feishu-public-base-url': {
           type: 'string',
-          description: '对外可访问的服务基础URL，用于生成 OAuth 回调地址'
+          description: '对外可访问的服务基础URL，用于生成 OAuth 回调地址',
         },
         'cache-enabled': {
           type: 'boolean',
-          description: '是否启用缓存'
+          description: '是否启用缓存',
         },
         'cache-ttl': {
           type: 'number',
-          description: '缓存生存时间（秒）'
+          description: '缓存生存时间（秒）',
         },
         'feishu-auth-type': {
           type: 'string',
-          description: '飞书认证类型 (tenant 或 user)'
+          description: '飞书认证类型 (tenant 或 user)',
         },
         'feishu-token-endpoint': {
           type: 'string',
-          description: '获取token的接口地址，默认 http://localhost:3333/getToken'
+          description:
+            '获取token的接口地址，默认 http://localhost:3333/getToken',
         },
         'feishu-scope-validation': {
           type: 'boolean',
-          description: '是否启用权限检查，默认 true'
+          description: '是否启用权限检查，默认 true',
         },
         'user-key': {
           type: 'string',
-          description: 'stdio 模式下的用户标识，默认 stdio'
+          description: 'stdio 模式下的用户标识，默认 stdio',
         },
         'enabled-modules': {
           type: 'string',
-          description: '启用的功能模块列表（逗号分隔），可选值: document,sheets,bitable,transfer,auth,task,calendar,member 或 all，默认 document'
-        }
+          description:
+            '启用的功能模块列表（逗号分隔），可选值: document,sheets,bitable,transfer,resources,auth,task,calendar,member 或 all，默认 document',
+        },
       })
       .help()
       .parseSync();
   }
-  
+
   /**
    * 初始化服务器配置
    * @param argv 命令行参数
@@ -207,7 +210,7 @@ export class Config {
       port: 3333,
       bearerToken: '',
     };
-    
+
     // 处理PORT
     if (argv.port) {
       serverConfig.port = argv.port;
@@ -224,7 +227,9 @@ export class Config {
       serverConfig.bearerToken = this.stripQuotes(argv['bearer-token'].trim());
       this.configSources['server.bearerToken'] = ConfigSource.CLI;
     } else if (process.env.MCP_BEARER_TOKEN) {
-      serverConfig.bearerToken = this.stripQuotes(process.env.MCP_BEARER_TOKEN.trim());
+      serverConfig.bearerToken = this.stripQuotes(
+        process.env.MCP_BEARER_TOKEN.trim(),
+      );
       this.configSources['server.bearerToken'] = ConfigSource.ENV;
     } else {
       this.configSources['server.bearerToken'] = ConfigSource.DEFAULT;
@@ -232,7 +237,7 @@ export class Config {
 
     return serverConfig;
   }
-  
+
   /**
    * 初始化飞书配置
    * @param argv 命令行参数
@@ -253,7 +258,7 @@ export class Config {
       userKey: 'stdio',
       requireUserKey: false,
     };
-    
+
     // 处理App ID
     if (argv['feishu-app-id']) {
       feishuConfig.appId = argv['feishu-app-id'];
@@ -262,7 +267,7 @@ export class Config {
       feishuConfig.appId = process.env.FEISHU_APP_ID;
       this.configSources['feishu.appId'] = ConfigSource.ENV;
     }
-    
+
     // 处理App Secret
     if (argv['feishu-app-secret']) {
       feishuConfig.appSecret = argv['feishu-app-secret'];
@@ -271,7 +276,7 @@ export class Config {
       feishuConfig.appSecret = process.env.FEISHU_APP_SECRET;
       this.configSources['feishu.appSecret'] = ConfigSource.ENV;
     }
-    
+
     // 处理Base URL
     if (argv['feishu-base-url']) {
       feishuConfig.baseUrl = argv['feishu-base-url'];
@@ -296,10 +301,14 @@ export class Config {
 
     // 处理 Public Base URL（对外可访问的服务域名）
     if (argv['feishu-public-base-url']) {
-      feishuConfig.publicBaseUrl = this.normalizeBaseUrl(argv['feishu-public-base-url']);
+      feishuConfig.publicBaseUrl = this.normalizeBaseUrl(
+        argv['feishu-public-base-url'],
+      );
       this.configSources['feishu.publicBaseUrl'] = ConfigSource.CLI;
     } else if (process.env.FEISHU_PUBLIC_BASE_URL) {
-      feishuConfig.publicBaseUrl = this.normalizeBaseUrl(process.env.FEISHU_PUBLIC_BASE_URL);
+      feishuConfig.publicBaseUrl = this.normalizeBaseUrl(
+        process.env.FEISHU_PUBLIC_BASE_URL,
+      );
       this.configSources['feishu.publicBaseUrl'] = ConfigSource.ENV;
     } else {
       this.configSources['feishu.publicBaseUrl'] = ConfigSource.DEFAULT;
@@ -307,15 +316,17 @@ export class Config {
 
     // 处理authType
     if (argv['feishu-auth-type']) {
-      feishuConfig.authType = argv['feishu-auth-type'] === 'user' ? 'user' : 'tenant';
+      feishuConfig.authType =
+        argv['feishu-auth-type'] === 'user' ? 'user' : 'tenant';
       this.configSources['feishu.authType'] = ConfigSource.CLI;
     } else if (process.env.FEISHU_AUTH_TYPE) {
-      feishuConfig.authType = process.env.FEISHU_AUTH_TYPE === 'user' ? 'user' : 'tenant';
+      feishuConfig.authType =
+        process.env.FEISHU_AUTH_TYPE === 'user' ? 'user' : 'tenant';
       this.configSources['feishu.authType'] = ConfigSource.ENV;
     } else {
       this.configSources['feishu.authType'] = ConfigSource.DEFAULT;
     }
-    
+
     // 处理tokenEndpoint
     if (argv['feishu-token-endpoint']) {
       feishuConfig.tokenEndpoint = argv['feishu-token-endpoint'];
@@ -326,13 +337,14 @@ export class Config {
     } else {
       this.configSources['feishu.tokenEndpoint'] = ConfigSource.DEFAULT;
     }
-    
+
     // 处理enableScopeValidation
     if (argv['feishu-scope-validation'] !== undefined) {
       feishuConfig.enableScopeValidation = argv['feishu-scope-validation'];
       this.configSources['feishu.enableScopeValidation'] = ConfigSource.CLI;
     } else if (process.env.FEISHU_SCOPE_VALIDATION !== undefined) {
-      feishuConfig.enableScopeValidation = process.env.FEISHU_SCOPE_VALIDATION.toLowerCase() === 'true';
+      feishuConfig.enableScopeValidation =
+        process.env.FEISHU_SCOPE_VALIDATION.toLowerCase() === 'true';
       this.configSources['feishu.enableScopeValidation'] = ConfigSource.ENV;
     } else {
       this.configSources['feishu.enableScopeValidation'] = ConfigSource.DEFAULT;
@@ -351,15 +363,16 @@ export class Config {
 
     // 处理 user-key 强校验开关。只支持环境变量/手动配置，不暴露到 feishu-tool config set。
     if (process.env.FEISHU_REQUIRE_USER_KEY !== undefined) {
-      feishuConfig.requireUserKey = process.env.FEISHU_REQUIRE_USER_KEY.toLowerCase() === 'true';
+      feishuConfig.requireUserKey =
+        process.env.FEISHU_REQUIRE_USER_KEY.toLowerCase() === 'true';
       this.configSources['feishu.requireUserKey'] = ConfigSource.ENV;
     } else {
       this.configSources['feishu.requireUserKey'] = ConfigSource.DEFAULT;
     }
-    
+
     return feishuConfig;
   }
-  
+
   /**
    * 初始化日志配置
    * @param argv 命令行参数
@@ -372,9 +385,9 @@ export class Config {
       showLevel: true,
       timestampFormat: 'yyyy-MM-dd HH:mm:ss.SSS',
       logToFile: false,
-      logFilePath: 'logs/log.txt'
+      logFilePath: 'logs/log.txt',
     };
-    
+
     // 处理日志级别
     if (argv['log-level']) {
       logConfig.level = this.getLogLevelFromString(argv['log-level']);
@@ -385,15 +398,16 @@ export class Config {
     } else {
       this.configSources['log.level'] = ConfigSource.DEFAULT;
     }
-    
+
     // 处理时间戳显示
     if (process.env.LOG_SHOW_TIMESTAMP) {
-      logConfig.showTimestamp = process.env.LOG_SHOW_TIMESTAMP.toLowerCase() === 'true';
+      logConfig.showTimestamp =
+        process.env.LOG_SHOW_TIMESTAMP.toLowerCase() === 'true';
       this.configSources['log.showTimestamp'] = ConfigSource.ENV;
     } else {
       this.configSources['log.showTimestamp'] = ConfigSource.DEFAULT;
     }
-    
+
     // 处理级别显示
     if (process.env.LOG_SHOW_LEVEL) {
       logConfig.showLevel = process.env.LOG_SHOW_LEVEL.toLowerCase() === 'true';
@@ -401,7 +415,7 @@ export class Config {
     } else {
       this.configSources['log.showLevel'] = ConfigSource.DEFAULT;
     }
-    
+
     // 处理时间戳格式
     if (process.env.LOG_TIMESTAMP_FORMAT) {
       logConfig.timestampFormat = process.env.LOG_TIMESTAMP_FORMAT;
@@ -424,10 +438,10 @@ export class Config {
     } else {
       this.configSources['log.logFilePath'] = ConfigSource.DEFAULT;
     }
-    
+
     return logConfig;
   }
-  
+
   /**
    * 初始化缓存配置
    * @param argv 命令行参数
@@ -437,9 +451,9 @@ export class Config {
     const cacheConfig: CacheConfig = {
       enabled: true,
       ttl: 300, // 5分钟，单位：秒
-      maxSize: 100
+      maxSize: 100,
     };
-    
+
     // 处理缓存启用
     if (argv['cache-enabled'] !== undefined) {
       cacheConfig.enabled = argv['cache-enabled'];
@@ -450,7 +464,7 @@ export class Config {
     } else {
       this.configSources['cache.enabled'] = ConfigSource.DEFAULT;
     }
-    
+
     // 处理TTL
     if (argv['cache-ttl']) {
       cacheConfig.ttl = argv['cache-ttl'];
@@ -461,7 +475,7 @@ export class Config {
     } else {
       this.configSources['cache.ttl'] = ConfigSource.DEFAULT;
     }
-    
+
     // 处理最大缓存大小
     if (process.env.CACHE_MAX_SIZE) {
       cacheConfig.maxSize = parseInt(process.env.CACHE_MAX_SIZE, 10);
@@ -469,10 +483,10 @@ export class Config {
     } else {
       this.configSources['cache.maxSize'] = ConfigSource.DEFAULT;
     }
-    
+
     return cacheConfig;
   }
-  
+
   /**
    * 初始化功能模块配置
    * @param argv 命令行参数
@@ -483,11 +497,12 @@ export class Config {
       enabledModules: ['document'],
     };
 
-    const rawValue = argv['enabled-modules'] ?? process.env.FEISHU_ENABLED_MODULES;
+    const rawValue =
+      argv['enabled-modules'] ?? process.env.FEISHU_ENABLED_MODULES;
     if (rawValue) {
       featuresConfig.enabledModules = String(rawValue)
         .split(',')
-        .map(s => s.trim())
+        .map((s) => s.trim())
         .filter(Boolean);
     }
 
@@ -501,16 +516,23 @@ export class Config {
    */
   private getLogLevelFromString(levelStr: string): LogLevel {
     switch (levelStr.toLowerCase()) {
-      case 'debug': return LogLevel.DEBUG;
-      case 'info': return LogLevel.INFO;
-      case 'log': return LogLevel.LOG;
-      case 'warn': return LogLevel.WARN;
-      case 'error': return LogLevel.ERROR;
-      case 'none': return LogLevel.NONE;
-      default: return LogLevel.INFO;
+      case 'debug':
+        return LogLevel.DEBUG;
+      case 'info':
+        return LogLevel.INFO;
+      case 'log':
+        return LogLevel.LOG;
+      case 'warn':
+        return LogLevel.WARN;
+      case 'error':
+        return LogLevel.ERROR;
+      case 'none':
+        return LogLevel.NONE;
+      default:
+        return LogLevel.INFO;
     }
   }
-  
+
   /**
    * 打印当前配置信息
    * @param isStdioMode 是否在stdio模式下
@@ -521,38 +543,74 @@ export class Config {
 
     if (isStdioMode) return;
 
-    Logger.info(`应用版本: ${serverInfo.version}`);
+    Logger.info(`应用版本: ${packageVersion}`);
     Logger.info('当前配置:');
-    
+
     Logger.info('服务器配置:');
-    Logger.info(`- 端口: ${this.server.port} (来源: ${this.configSources['server.port']})`);
-    Logger.info(`- Bearer Token 认证: ${this.server.bearerToken ? '已启用' : '未启用'} (来源: ${this.configSources['server.bearerToken']})`);
+    Logger.info(
+      `- 端口: ${this.server.port} (来源: ${this.configSources['server.port']})`,
+    );
+    Logger.info(
+      `- Bearer Token 认证: ${this.server.bearerToken ? '已启用' : '未启用'} (来源: ${this.configSources['server.bearerToken']})`,
+    );
 
     Logger.info('飞书配置:');
     if (this.feishu.appId) {
-      Logger.info(`- App ID: ${this.feishu.appId} (来源: ${this.configSources['feishu.appId']})`);
+      Logger.info(
+        `- App ID: ${this.feishu.appId} (来源: ${this.configSources['feishu.appId']})`,
+      );
     }
     if (this.feishu.appSecret) {
-      Logger.info(`- App Secret: ${Logger.maskSecret(this.feishu.appSecret)} (来源: ${this.configSources['feishu.appSecret']})`);
+      Logger.info(
+        `- App Secret: ${Logger.maskSecret(this.feishu.appSecret)} (来源: ${this.configSources['feishu.appSecret']})`,
+      );
     }
-    Logger.info(`- API URL: ${this.feishu.baseUrl} (来源: ${this.configSources['feishu.baseUrl']})`);
-    Logger.info(`- 授权 URL: ${this.feishu.authBaseUrl} (来源: ${this.configSources['feishu.authBaseUrl']})`);
-    Logger.info(`- 公网回调基址: ${this.feishu.publicBaseUrl || '(未设置)'} (来源: ${this.configSources['feishu.publicBaseUrl']})`);
-    Logger.info(`- 认证类型: ${this.feishu.authType} (来源: ${this.configSources['feishu.authType']})`);
-    Logger.info(`- 启用权限检查: ${this.feishu.enableScopeValidation} (来源: ${this.configSources['feishu.enableScopeValidation']})`);
-    Logger.info(`- User Key: ${Logger.maskSecret(this.feishu.userKey)} (来源: ${this.configSources['feishu.userKey']})`);
-    Logger.info(`- 强制 user-key: ${this.feishu.requireUserKey} (来源: ${this.configSources['feishu.requireUserKey']})`);
+    Logger.info(
+      `- API URL: ${this.feishu.baseUrl} (来源: ${this.configSources['feishu.baseUrl']})`,
+    );
+    Logger.info(
+      `- 授权 URL: ${this.feishu.authBaseUrl} (来源: ${this.configSources['feishu.authBaseUrl']})`,
+    );
+    Logger.info(
+      `- 公网回调基址: ${this.feishu.publicBaseUrl || '(未设置)'} (来源: ${this.configSources['feishu.publicBaseUrl']})`,
+    );
+    Logger.info(
+      `- 认证类型: ${this.feishu.authType} (来源: ${this.configSources['feishu.authType']})`,
+    );
+    Logger.info(
+      `- 启用权限检查: ${this.feishu.enableScopeValidation} (来源: ${this.configSources['feishu.enableScopeValidation']})`,
+    );
+    Logger.info(
+      `- User Key: ${Logger.maskSecret(this.feishu.userKey)} (来源: ${this.configSources['feishu.userKey']})`,
+    );
+    Logger.info(
+      `- 强制 user-key: ${this.feishu.requireUserKey} (来源: ${this.configSources['feishu.requireUserKey']})`,
+    );
 
     Logger.info('日志配置:');
-    Logger.info(`- 日志级别: ${LogLevel[this.log.level]} (来源: ${this.configSources['log.level']})`);
-    Logger.info(`- 显示时间戳: ${this.log.showTimestamp} (来源: ${this.configSources['log.showTimestamp']})`);
-    Logger.info(`- 显示日志级别: ${this.log.showLevel} (来源: ${this.configSources['log.showLevel']})`);
-    Logger.info(`- 文件日志: ${this.log.logToFile ? this.log.logFilePath : '未启用'} (来源: ${this.configSources['log.logToFile']})`);
-    
+    Logger.info(
+      `- 日志级别: ${LogLevel[this.log.level]} (来源: ${this.configSources['log.level']})`,
+    );
+    Logger.info(
+      `- 显示时间戳: ${this.log.showTimestamp} (来源: ${this.configSources['log.showTimestamp']})`,
+    );
+    Logger.info(
+      `- 显示日志级别: ${this.log.showLevel} (来源: ${this.configSources['log.showLevel']})`,
+    );
+    Logger.info(
+      `- 文件日志: ${this.log.logToFile ? this.log.logFilePath : '未启用'} (来源: ${this.configSources['log.logToFile']})`,
+    );
+
     Logger.info('缓存配置:');
-    Logger.info(`- 启用缓存: ${this.cache.enabled} (来源: ${this.configSources['cache.enabled']})`);
-    Logger.info(`- 缓存TTL: ${this.cache.ttl}秒 (来源: ${this.configSources['cache.ttl']})`);
-    Logger.info(`- 最大缓存条目: ${this.cache.maxSize} (来源: ${this.configSources['cache.maxSize']})`);
+    Logger.info(
+      `- 启用缓存: ${this.cache.enabled} (来源: ${this.configSources['cache.enabled']})`,
+    );
+    Logger.info(
+      `- 缓存TTL: ${this.cache.ttl}秒 (来源: ${this.configSources['cache.ttl']})`,
+    );
+    Logger.info(
+      `- 最大缓存条目: ${this.cache.maxSize} (来源: ${this.configSources['cache.maxSize']})`,
+    );
   }
 
   /**
@@ -560,20 +618,27 @@ export class Config {
    */
   private printModuleConfig(): void {
     const authType = this.feishu.authType;
-    const effectiveModules = ModuleRegistry.getEnabledModules(this.features.enabledModules, authType);
+    const effectiveModules = resolveModules(
+      this.features.enabledModules,
+      authType,
+    );
 
-    Logger.info(`[模块] 配置: ${this.features.enabledModules.join(', ') || 'document'} → 实际加载: ${effectiveModules.map(m => m.id).join(', ') || '(无)'}`);
+    Logger.info(
+      `[模块] 配置: ${this.features.enabledModules.join(', ') || 'document'} → 实际加载: ${effectiveModules.join(', ') || '(无)'}`,
+    );
 
     if (authType === 'tenant') {
-      const userOnlyRequested = this.features.enabledModules.some(
-        id => ['task', 'calendar', 'member', 'all'].includes(id)
+      const userOnlyRequested = this.features.enabledModules.some((id) =>
+        ['task', 'calendar', 'member', 'all'].includes(id),
       );
       if (userOnlyRequested) {
-        Logger.warn('[模块] task、calendar、member 需 user 认证，当前为 tenant 模式已跳过。设置 FEISHU_AUTH_TYPE=user 以启用。');
+        Logger.warn(
+          '[模块] task、calendar、member 需 user 认证，当前为 tenant 模式已跳过。设置 FEISHU_AUTH_TYPE=user 以启用。',
+        );
       }
     }
   }
-  
+
   private normalizeBaseUrl(url: string): string {
     return url.replace(/\/+$/, '');
   }
@@ -585,13 +650,15 @@ export class Config {
    * @returns 去除引号后的字符串
    */
   private stripQuotes(value: string): string {
-    if ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'"))) {
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
       return value.slice(1, -1);
     }
     return value;
   }
-  
+
   /**
    * 验证配置是否完整有效
    * @returns 是否验证成功
@@ -602,18 +669,22 @@ export class Config {
       Logger.error('无效的服务器端口配置');
       return false;
     }
-    
+
     // 验证飞书配置
     if (!this.feishu.appId) {
-      Logger.error('缺少飞书应用ID，请通过环境变量FEISHU_APP_ID或命令行参数--feishu-app-id提供');
+      Logger.error(
+        '缺少飞书应用ID，请通过环境变量FEISHU_APP_ID或命令行参数--feishu-app-id提供',
+      );
       return false;
     }
-    
+
     if (!this.feishu.appSecret) {
-      Logger.error('缺少飞书应用Secret，请通过环境变量FEISHU_APP_SECRET或命令行参数--feishu-app-secret提供');
+      Logger.error(
+        '缺少飞书应用Secret，请通过环境变量FEISHU_APP_SECRET或命令行参数--feishu-app-secret提供',
+      );
       return false;
     }
 
     return true;
   }
-} 
+}

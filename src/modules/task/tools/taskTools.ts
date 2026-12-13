@@ -1,9 +1,14 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { LegacyRegistrar } from '../../legacy.js';
 import { formatErrorMessage } from '../../../utils/error.js';
 import { FeishuApiService } from '../../../services/feishuApiService.js';
 import { Logger } from '../../../utils/logger.js';
 import { errorResponse } from '../../document/tools/toolHelpers.js';
-import { createTasks, listTasks, updateTask, deleteTasks } from '../toolApi/index.js';
+import {
+  createTasks,
+  listTasks,
+  updateTask,
+  deleteTasks,
+} from '../toolApi/index.js';
 import {
   TaskGuidSchema,
   TaskSummarySchema,
@@ -27,7 +32,10 @@ import {
 /**
  * Registers Feishu task MCP tools.
  */
-export function registerTaskTools(server: McpServer, feishuService: FeishuApiService): void {
+export function registerTaskTools(
+  server: LegacyRegistrar,
+  feishuService: FeishuApiService,
+): void {
   server.tool(
     'list_feishu_tasks',
     'Lists tasks assigned to the current user ("我负责的"). Returns up to 100 items per call (2 pages of 50). Optional pageToken for next page, optional completed (true=done only, false=todo only). Response includes slimmed task fields: guid, summary, description, due, reminders, creator, members, status, task_id, url, etc. Requires user_access_token.',
@@ -38,12 +46,14 @@ export function registerTaskTools(server: McpServer, feishuService: FeishuApiSer
     async ({ pageToken, completed }) => {
       try {
         const result = await listTasks({ pageToken, completed }, feishuService);
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error('列取任务失败:', error);
         return errorResponse(`列取任务失败: ${formatErrorMessage(error)}`);
       }
-    }
+    },
   );
 
   server.tool(
@@ -55,12 +65,15 @@ export function registerTaskTools(server: McpServer, feishuService: FeishuApiSer
     async ({ tasks: taskItems }) => {
       try {
         const result = await createTasks(taskItems, feishuService);
-        return { isError: result.errors.length > 0, content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        return {
+          isError: result.errors.length > 0,
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error('批量创建任务失败:', error);
         return errorResponse(`批量创建任务失败: ${formatErrorMessage(error)}`);
       }
-    }
+    },
   );
 
   server.tool(
@@ -125,14 +138,16 @@ export function registerTaskTools(server: McpServer, feishuService: FeishuApiSer
             addReminderRelativeMinutes,
             removeReminderIds,
           },
-          feishuService
+          feishuService,
         );
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error('更新任务失败:', error);
         return errorResponse(`更新任务失败: ${formatErrorMessage(error)}`);
       }
-    }
+    },
   );
 
   server.tool(
@@ -144,11 +159,14 @@ export function registerTaskTools(server: McpServer, feishuService: FeishuApiSer
     async ({ taskGuids }) => {
       try {
         const result = await deleteTasks(taskGuids, feishuService);
-        return { isError: result.errors.length > 0, content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        return {
+          isError: result.errors.length > 0,
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error('删除任务失败:', error);
         return errorResponse(`删除任务失败: ${formatErrorMessage(error)}`);
       }
-    }
+    },
   );
 }

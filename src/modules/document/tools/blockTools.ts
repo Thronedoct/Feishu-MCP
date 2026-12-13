@@ -1,5 +1,5 @@
 import { preview } from '../../transfer/preview.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { LegacyRegistrar } from '../../legacy.js';
 import { z } from 'zod';
 import { formatErrorMessage } from '../../../utils/error.js';
 import { FeishuApiService } from '../../../services/feishuApiService.js';
@@ -35,54 +35,72 @@ import { WIKI_NOTE, errorResponse } from './toolHelpers.js';
 /**
  * 注册飞书块相关的MCP工具
  */
-export function registerBlockTools(server: McpServer, feishuService: FeishuApiService): void {
+export function registerBlockTools(
+  server: LegacyRegistrar,
+  feishuService: FeishuApiService,
+): void {
   server.tool(
     'batch_update_feishu_block_text',
-    'Updates text content and styling of multiple document blocks. ' + WIKI_NOTE,
+    'Updates text content and styling of multiple document blocks. ' +
+      WIKI_NOTE,
     {
       documentId: DocumentIdSchema,
       updates: BlockTextUpdatesArraySchema,
     },
     async ({ documentId, updates }) => {
       try {
-        const result = await batchUpdateBlockText({ documentId, updates }, feishuService);
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        const result = await batchUpdateBlockText(
+          { documentId, updates },
+          feishuService,
+        );
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error(`批量更新飞书块文本内容失败:`, error);
-        return errorResponse(`批量更新飞书块文本内容失败: ${formatErrorMessage(error)}`);
+        return errorResponse(
+          `批量更新飞书块文本内容失败: ${formatErrorMessage(error)}`,
+        );
       }
-    }
+    },
   );
 
   server.tool(
     'batch_create_feishu_blocks',
-    'Creates one or more blocks at a specified position within a Feishu document. Supports text, code, heading, list, image, mermaid, and whiteboard block types. Accepts any number of blocks. ' + WIKI_NOTE,
+    'Creates one or more blocks at a specified position within a Feishu document. Supports text, code, heading, list, image, mermaid, and whiteboard block types. Accepts any number of blocks. ' +
+      WIKI_NOTE,
     {
       documentId: DocumentIdSchema,
       parentBlockId: ParentBlockIdSchema,
       index: IndexSchema,
       blocks: BlockConfigsSchema.describe(
         'Array of block configurations to create. Pass as a JSON array, not a serialized string.\n' +
-          'Example: [{blockType:"text",options:{text:{textStyles:[{text:"Hello",style:{bold:true}}]}}},{blockType:"heading",options:{heading:{level:1,content:"My Title"}}}]'
+          'Example: [{blockType:"text",options:{text:{textStyles:[{text:"Hello",style:{bold:true}}]}}},{blockType:"heading",options:{heading:{level:1,content:"My Title"}}}]',
       ),
     },
     async ({ documentId, parentBlockId, index = 0, blocks }) => {
       try {
-        const result = await batchCreateBlocks({ documentId, parentBlockId, index, blocks }, feishuService);
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        const result = await batchCreateBlocks(
+          { documentId, parentBlockId, index, blocks },
+          feishuService,
+        );
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error(`批量创建飞书块失败:`, error);
         return errorResponse(
           `批量创建飞书块失败: ${formatErrorMessage(error)}\n\n` +
-            `建议使用 get_feishu_document_blocks 工具获取文档当前状态，确认是否有部分内容已创建成功。`
+            `建议使用 get_feishu_document_blocks 工具获取文档当前状态，确认是否有部分内容已创建成功。`,
         );
       }
-    }
+    },
   );
 
   server.tool(
     'delete_feishu_document_blocks',
-    'Deletes a consecutive range of blocks from a Feishu document identified by startIndex (inclusive) and endIndex (exclusive). ' + WIKI_NOTE,
+    'Deletes a consecutive range of blocks from a Feishu document identified by startIndex (inclusive) and endIndex (exclusive). ' +
+      WIKI_NOTE,
     {
       documentId: DocumentIdSchema,
       parentBlockId: ParentBlockIdSchema,
@@ -93,14 +111,18 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
       try {
         const result = await deleteDocumentBlocks(
           { documentId, parentBlockId, startIndex, endIndex },
-          feishuService
+          feishuService,
         );
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error(`删除飞书文档块失败:`, error);
-        return errorResponse(`删除飞书文档块失败: ${formatErrorMessage(error)}`);
+        return errorResponse(
+          `删除飞书文档块失败: ${formatErrorMessage(error)}`,
+        );
       }
-    }
+    },
   );
 
   server.tool(
@@ -109,25 +131,51 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
     {
       mediaId: MediaIdSchema,
       extra: MediaExtraSchema,
-      thumbnail:z.number().int().min(64).max(1600).optional().describe('Max side in pixels. Omit for original.'),
+      thumbnail: z
+        .number()
+        .int()
+        .min(64)
+        .max(1600)
+        .optional()
+        .describe('Max side in pixels. Omit for original.'),
     },
     async ({ mediaId, extra = '', thumbnail }) => {
       try {
-        const imageBuffer = await getImageResource(mediaId, extra, feishuService);
+        const imageBuffer = await getImageResource(
+          mediaId,
+          extra,
+          feishuService,
+        );
         const mimeType = detectMimeType(imageBuffer);
         if (!mimeType.startsWith('image/')) {
-          return errorResponse('This resource cannot be previewed as an image. Use download_feishu_attachments with the same mediaId as fileToken and the original fileName.');
+          return errorResponse(
+            'This resource cannot be previewed as an image. Use download_feishu_attachments with the same mediaId as fileToken and the original fileName.',
+          );
         }
-        if(thumbnail) {
-          const data=await preview(imageBuffer,'image',0,thumbnail);
-          return {content:[{type:'image',mimeType:'image/jpeg',data:data.toString('base64')}]};
+        if (thumbnail) {
+          const data = await preview(imageBuffer, 'image', 0, thumbnail);
+          return {
+            content: [
+              {
+                type: 'image',
+                mimeType: 'image/jpeg',
+                data: data.toString('base64'),
+              },
+            ],
+          };
         }
-        return { content: [{ type: 'image', mimeType, data: imageBuffer.toString('base64') }] };
+        return {
+          content: [
+            { type: 'image', mimeType, data: imageBuffer.toString('base64') },
+          ],
+        };
       } catch (error) {
         Logger.error(`获取飞书图片资源失败:`, error);
-        return errorResponse(`获取飞书图片资源失败: ${formatErrorMessage(error)}`);
+        return errorResponse(
+          `获取飞书图片资源失败: ${formatErrorMessage(error)}`,
+        );
       }
-    }
+    },
   );
 
   server.tool(
@@ -139,18 +187,27 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
     },
     async ({ documentId, images }) => {
       try {
-        const results = await uploadAndBindImageToBlock({ documentId, images }, feishuService);
-        return { isError: results.some(result => result.error), content: [{ type: 'text', text: JSON.stringify(results, null, 2) }] };
+        const results = await uploadAndBindImageToBlock(
+          { documentId, images },
+          feishuService,
+        );
+        return {
+          isError: results.some((result) => result.error),
+          content: [{ type: 'text', text: JSON.stringify(results, null, 2) }],
+        };
       } catch (error) {
         Logger.error(`批量上传图片并绑定到块失败:`, error);
-        return errorResponse(`批量上传图片并绑定到块失败: ${formatErrorMessage(error)}`);
+        return errorResponse(
+          `批量上传图片并绑定到块失败: ${formatErrorMessage(error)}`,
+        );
       }
-    }
+    },
   );
 
   server.tool(
     'create_feishu_table',
-    'Creates a table block with specified rows and columns in a Feishu document. Each cell can contain text, list, code, or other block types. ' + WIKI_NOTE,
+    'Creates a table block with specified rows and columns in a Feishu document. Each cell can contain text, list, code, or other block types. ' +
+      WIKI_NOTE,
     {
       documentId: DocumentIdSchema,
       parentBlockId: ParentBlockIdSchema,
@@ -161,14 +218,16 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
       try {
         const result = await createTable(
           { documentId, parentBlockId, index, tableConfig },
-          feishuService
+          feishuService,
         );
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error(`创建飞书表格失败:`, error);
         return errorResponse(`创建飞书表格失败: ${formatErrorMessage(error)}`);
       }
-    }
+    },
   );
 
   server.tool(
@@ -183,16 +242,26 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
         if (result.type === 'thumbnail') {
           return {
             content: [
-              { type: 'image', data: result.buffer.toString('base64'), mimeType: 'image/png' },
+              {
+                type: 'image',
+                data: result.buffer.toString('base64'),
+                mimeType: 'image/png',
+              },
             ],
           };
         }
-        return { content: [{ type: 'text', text: JSON.stringify(result.content, null, 2) }] };
+        return {
+          content: [
+            { type: 'text', text: JSON.stringify(result.content, null, 2) },
+          ],
+        };
       } catch (error) {
         Logger.error(`获取飞书画板内容失败:`, error);
-        return errorResponse(`获取飞书画板内容失败: ${formatErrorMessage(error)}`);
+        return errorResponse(
+          `获取飞书画板内容失败: ${formatErrorMessage(error)}`,
+        );
       }
-    }
+    },
   );
 
   server.tool(
@@ -203,16 +272,24 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
     },
     async ({ whiteboards }) => {
       try {
-        const result = await fillWhiteboardWithPlantuml({ whiteboards }, feishuService);
+        const result = await fillWhiteboardWithPlantuml(
+          { whiteboards },
+          feishuService,
+        );
         return {
           isError: result.failed > 0,
           content: [
             {
               type: 'text',
               text: JSON.stringify(
-                { total: result.total, success: result.success, failed: result.failed, results: result.results },
+                {
+                  total: result.total,
+                  success: result.success,
+                  failed: result.failed,
+                  results: result.results,
+                },
                 null,
-                2
+                2,
               ),
             },
           ],
@@ -220,9 +297,9 @@ export function registerBlockTools(server: McpServer, feishuService: FeishuApiSe
       } catch (error) {
         Logger.error(`批量填充画板内容失败:`, error);
         return errorResponse(
-          `批量填充画板内容失败: ${formatErrorMessage(error)}\n\n错误详情: ${JSON.stringify(error, null, 2)}`
+          `批量填充画板内容失败: ${formatErrorMessage(error)}\n\n错误详情: ${JSON.stringify(error, null, 2)}`,
         );
       }
-    }
+    },
   );
 }

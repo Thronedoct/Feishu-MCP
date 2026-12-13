@@ -65,8 +65,15 @@ test('downloads binary attachments and preserves Base permissions and API errors
       ]);
       assert.equal(batch.downloaded, 2);
       assert.equal(batch.failed, 2);
-      assert.equal(calls[0].pathname, '/drive/v1/medias/doc_token/download');
-      assert.equal(calls[3].searchParams.get('extra'), extra);
+      assert.ok(
+        calls.some((u) => u.pathname === '/drive/v1/medias/doc_token/download'),
+      );
+      assert.equal(
+        calls
+          .find((u) => u.pathname === '/drive/v1/medias/base-token/download')
+          ?.searchParams.get('extra'),
+        extra,
+      );
       const [doc, denied, denied200] = batch.results;
       assert.ok('bytes' in doc && 'error' in denied && 'error' in denied200);
       assert.equal(doc.bytes, payload.length);
@@ -87,12 +94,13 @@ test('rejects unsafe paths and URLs, preserves existing files and removes partia
   const service = new FeishuTransferService({} as AuthService);
   let calls = 0;
   Object.assign(service, {
-    request: async () => {
+    request: async (endpoint: string) => {
       calls++;
       return Readable.from(
         (async function* () {
           yield Buffer.from('sample');
-          if (calls === 2) throw new Error('connection dropped');
+          if (endpoint.includes('/partial/'))
+            throw new Error('connection dropped');
         })(),
       );
     },
@@ -110,7 +118,7 @@ test('rejects unsafe paths and URLs, preserves existing files and removes partia
           fileName: 'external',
         },
         { fileToken: 'file', fileName: 'keep.pdf' },
-        { fileToken: 'file', fileName: 'partial' },
+        { fileToken: 'partial', fileName: 'partial' },
       ]),
       /already exists.*connection dropped/,
     );
@@ -188,8 +196,13 @@ test('Wiki nodes and Drive files use the file API for both tools, even in mixed 
     ];
     const result = (await download.execute({ files }, api)) as {
       downloaded: number;
+      results: { fileName: string }[];
     };
     assert.equal(result.downloaded, files.length);
+    assert.deepEqual(
+      result.results.map((r) => r.fileName),
+      files.map((f) => f.fileName),
+    );
     assert.equal(await readFile(path.join(root, 'one.doc'), 'utf8'), 'sample');
     for (const item of [files[0], files[1]]) {
       assert.deepEqual(await read.execute({ ...item, limit: 3 }, api), {
@@ -199,17 +212,20 @@ test('Wiki nodes and Drive files use the file API for both tools, even in mixed 
       });
     }
   });
-  assert.deepEqual(calls, [
-    '/drive/v1/files/opaque/download',
-    '/wiki/v2/spaces/get_node',
-    '/drive/v1/files/original/download',
-    '/drive/v1/files/drive/download',
-    '/drive/v1/medias/embedded/download',
-    '/drive/v1/files/asset/download',
-    '/drive/v1/files/opaque/download',
-    '/wiki/v2/spaces/get_node',
-    '/drive/v1/files/original/download',
-  ]);
+  assert.deepEqual(
+    [...calls].sort(),
+    [
+      '/drive/v1/files/opaque/download',
+      '/wiki/v2/spaces/get_node',
+      '/drive/v1/files/original/download',
+      '/drive/v1/files/drive/download',
+      '/drive/v1/medias/embedded/download',
+      '/drive/v1/files/asset/download',
+      '/drive/v1/files/opaque/download',
+      '/wiki/v2/spaces/get_node',
+      '/drive/v1/files/original/download',
+    ].sort(),
+  );
 });
 
 test('old bare tokens recover from plain HTTP 403 and 404, preserving real failures', async () => {
@@ -250,14 +266,17 @@ test('old bare tokens recover from plain HTTP 403 and 404, preserving real failu
         { code: 403 },
       );
       assert.deepEqual(await readdir(root), ['legacy.doc']);
-      assert.deepEqual(calls, [
-        '/drive/v1/medias/wiki_file/download',
-        '/drive/v1/files/wiki_file/download',
-        '/drive/v1/medias/missing/download',
-        '/drive/v1/files/missing/download',
-        '/drive/v1/medias/denied/download',
-        '/drive/v1/medias/protected/download?extra=%7B%7D',
-      ]);
+      assert.deepEqual(
+        [...calls].sort(),
+        [
+          '/drive/v1/medias/wiki_file/download',
+          '/drive/v1/files/wiki_file/download',
+          '/drive/v1/medias/missing/download',
+          '/drive/v1/files/missing/download',
+          '/drive/v1/medias/denied/download',
+          '/drive/v1/medias/protected/download?extra=%7B%7D',
+        ].sort(),
+      );
     });
   } finally {
     server.close();

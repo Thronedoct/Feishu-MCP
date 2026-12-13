@@ -1,22 +1,51 @@
 import { openBrowser } from './auth.js';
 
-const GUIDE_URL = 'https://github.com/cso1z/Feishu-MCP/blob/cli/FEISHU_CONFIG.md';
+const GUIDE_URL =
+  'https://github.com/Thronedoct/Feishu-MCP/blob/main/FEISHU_CONFIG.md';
 
 // 各模块的权限说明（摘要，完整列表见 FEISHU_CONFIG.md）
 const MODULE_SCOPE_DESC: Record<string, { authTypes: string; desc: string }> = {
-  sheets:   { authTypes: 'tenant + user', desc: 'sheets:spreadsheet、wiki:wiki:readonly' },
-  bitable:  { authTypes: 'tenant + user', desc: 'bitable:app、wiki:wiki:readonly' },
-  document: { authTypes: 'tenant + user', desc: '文档读写、云盘、白板、知识库相关权限' },
-  task:     { authTypes: 'user only',     desc: 'task:task:write' },
-  member:   { authTypes: 'user only',     desc: 'contact:user.base:readonly 等联系人权限' },
+  resources: {
+    authTypes: 'tenant + user',
+    desc: '按链接检查资源、权限和读取目标',
+  },
+  transfer: {
+    authTypes: 'tenant + user',
+    desc: '独立文件、内嵌附件和表格导入导出',
+  },
+  auth: { authTypes: 'tenant + user', desc: '当前身份与授权范围' },
+  sheets: {
+    authTypes: 'tenant + user',
+    desc: 'sheets:spreadsheet、wiki:wiki:readonly',
+  },
+  bitable: {
+    authTypes: 'tenant + user',
+    desc: 'bitable:app、wiki:wiki:readonly',
+  },
+  document: {
+    authTypes: 'tenant + user',
+    desc: '文档读写、云盘、白板、知识库相关权限',
+  },
+  task: { authTypes: 'user only', desc: 'task:task:write' },
+  member: {
+    authTypes: 'user only',
+    desc: 'contact:user.base:readonly 等联系人权限',
+  },
 };
 
 /** 飞书 MCP 配置指南 */
 export function handleGuide(): void {
-  const authType   = (process.env.FEISHU_AUTH_TYPE ?? 'tenant') as 'tenant' | 'user';
+  const authType = (process.env.FEISHU_AUTH_TYPE ?? 'tenant') as
+    | 'tenant'
+    | 'user';
   const rawModules = process.env.FEISHU_ENABLED_MODULES ?? 'document';
-  const enabledModules = rawModules.split(',').map(s => s.trim()).filter(Boolean);
-  const allModules = enabledModules.includes('all') ? Object.keys(MODULE_SCOPE_DESC) : enabledModules;
+  const enabledModules = rawModules
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allModules = enabledModules.includes('all')
+    ? Object.keys(MODULE_SCOPE_DESC)
+    : enabledModules;
   const port = process.env.PORT ?? '3333';
 
   const guide = {
@@ -43,16 +72,20 @@ export function handleGuide(): void {
         title: '申请应用权限',
         note: `按需添加，仅需为已启用模块申请权限，完整 scopes 列表见：${GUIDE_URL}`,
         enabledModules: allModules
-          .filter(m => m in MODULE_SCOPE_DESC)
-          .map(m => ({ module: m, ...MODULE_SCOPE_DESC[m] })),
+          .filter((m) => m in MODULE_SCOPE_DESC)
+          .map((m) => ({ module: m, ...MODULE_SCOPE_DESC[m] })),
       },
-      ...(authType === 'user' ? [{
-        step: 3,
-        title: '配置 OAuth 回调地址',
-        actions: [
-          `飞书开放平台 → 安全设置 → 重定向 URL → 添加：http://localhost:${port}/callback`,
-        ],
-      }] : []),
+      ...(authType === 'user'
+        ? [
+            {
+              step: 3,
+              title: '配置 OAuth 回调地址',
+              actions: [
+                `飞书开放平台 → 安全设置 → 重定向 URL → 添加：http://localhost:${port}/callback`,
+              ],
+            },
+          ]
+        : []),
       {
         step: authType === 'user' ? 4 : 3,
         title: '发布应用版本',

@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { Config } from '../../utils/config.js';
 import {
   AuthUtils,
@@ -6,7 +7,7 @@ import {
   assertExplicitUserKey,
 } from '../../utils/auth/index.js';
 import { getRequiredScopes } from '../../services/constants/feishuScopes.js';
-import { ModuleRegistry } from '../ModuleRegistry.js';
+import { enabledModules as resolveModules } from '../enabled.js';
 import { tableTool } from '../tableTools.js';
 
 function context() {
@@ -21,10 +22,10 @@ function context() {
     manager.hasContext() ? manager.isUserKeyProvided() : Boolean(userKey),
     manager.getUserKeyMode(),
   );
-  const modules = ModuleRegistry.getEnabledModules(
+  const modules = resolveModules(
     config.features.enabledModules,
     config.feishu.authType,
-  ).map((m) => m.id);
+  );
   return {
     config,
     userKey,
@@ -36,19 +37,25 @@ export const authTools = [
   tableTool(
     'get_feishu_auth_status',
     'Inspect authorization status and missing scopes for the current user, without revealing access tokens, refresh tokens, or secrets.',
-    {},
+    {
+      includeIdentity: z
+        .boolean()
+        .optional()
+        .describe(
+          'Look up the masked name and Open ID suffix for the bound user.',
+        ),
+    },
     true,
-    async () => {
+    async ({ includeIdentity }, api) => {
       const { config, clientKey, requiredScopes } = context();
       const cache = TokenCacheManager.getInstance();
       if (config.feishu.authType !== 'user')
         return {
           authType: config.feishu.authType,
-          cacheDir: cache.getCacheDir(),
           requiredScopes,
         };
       const token = cache.getUserTokenInfo(clientKey);
-      const grantedScopes = token?.scope.split(/\s+/).filter(Boolean) ?? [];
+      const grantedScopes = token?.scope?.split(/\s+/).filter(Boolean) ?? [];
       return {
         authType: 'user',
         ...cache.checkUserTokenStatus(clientKey),
@@ -58,7 +65,11 @@ export const authTools = [
         missingScopes: requiredScopes.filter(
           (scope) => !grantedScopes.includes(scope),
         ),
-        cacheDir: cache.getCacheDir(),
+        account: includeIdentity
+          ? await api.resources.maskedAccount()
+          : undefined,
+        grantCheck:
+          'Module scope inventory only. Check specific resource rights separately.',
       };
     },
   ),

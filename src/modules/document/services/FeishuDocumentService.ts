@@ -1,3 +1,4 @@
+import { CursorGuard } from '../../../core/pagination.js';
 import FormData from 'form-data';
 import { Logger } from '../../../utils/logger.js';
 import { ParamUtils } from '../../../utils/paramUtils.js';
@@ -37,9 +38,15 @@ export class FeishuDocumentService extends FeishuBaseApiService {
    * @param folderToken 目标文件夹的 Token，文档将创建在此文件夹下
    * @returns 创建的文档信息，包含 document_id、title 等字段
    */
-  public async createDocument(title: string, folderToken: string): Promise<any> {
+  public async createDocument(
+    title: string,
+    folderToken: string,
+  ): Promise<any> {
     try {
-      const response = await this.post('/docx/v1/documents', { title, folder_token: folderToken });
+      const response = await this.post('/docx/v1/documents', {
+        title,
+        folder_token: folderToken,
+      });
       return response;
     } catch (error) {
       this.handleApiError(error, '创建飞书文档失败');
@@ -55,21 +62,14 @@ export class FeishuDocumentService extends FeishuBaseApiService {
     params: ImportMarkdownToDocumentParams,
   ): Promise<ImportMarkdownToDocumentResult> {
     try {
-      const {
-        title,
-        markdown,
-        folderToken,
-        fileName,
-      } = params;
+      const { title, markdown, folderToken, fileName } = params;
       const markdownBuffer = Buffer.from(markdown, 'utf8');
 
       if (markdownBuffer.length > 20 * 1024 * 1024) {
         throw new Error('Markdown 文件超过 20MB 上传限制');
       }
 
-      Logger.info(
-        `开始上传 Markdown 素材，title=${title}, fileName=${fileName}, size=${markdownBuffer.length}`,
-      );
+      Logger.info(`开始上传 Markdown 素材, size=${markdownBuffer.length}`);
       // Build FormData inside a factory so BaseApiService can recreate the stream
       // when a token-expiry retry is needed.
       const buildUploadFormData = () => {
@@ -98,7 +98,7 @@ export class FeishuDocumentService extends FeishuBaseApiService {
       if (!fileToken)
         throw new Error('上传 Markdown 素材失败，未返回 file_token');
 
-      Logger.info(`Markdown 素材上传成功，file_token=${fileToken}`);
+      Logger.info(`Markdown 素材上传成功`);
       try {
         const importResponse = await this.post<{ ticket?: string }>(
           '/drive/v1/import_tasks',
@@ -114,10 +114,15 @@ export class FeishuDocumentService extends FeishuBaseApiService {
           },
         );
         const ticket = importResponse?.ticket;
-        if (!ticket) throw new Error('创建 Markdown 导入任务失败，未返回 ticket');
+        if (!ticket)
+          throw new Error('创建 Markdown 导入任务失败，未返回 ticket');
 
         Logger.info(`Markdown 导入任务已创建，ticket=${ticket}`);
-        for (let attempt = 0; attempt < MARKDOWN_IMPORT_MAX_RETRIES; attempt++) {
+        for (
+          let attempt = 0;
+          attempt < MARKDOWN_IMPORT_MAX_RETRIES;
+          attempt++
+        ) {
           const taskResponse = await this.get<{
             result?: {
               job_status?: number;
@@ -155,14 +160,16 @@ export class FeishuDocumentService extends FeishuBaseApiService {
           }
         }
 
-        throw new Error(`Markdown 导入超时：${MARKDOWN_IMPORT_MAX_RETRIES} 次轮询后仍未完成`);
+        throw new Error(
+          `Markdown 导入超时：${MARKDOWN_IMPORT_MAX_RETRIES} 次轮询后仍未完成`,
+        );
       } catch (importError) {
         // Best-effort cleanup: delete the staging media file to avoid orphaned files in Drive
         try {
           await this.delete(`/drive/v1/files/${fileToken}?type=file`);
-          Logger.info(`已清理暂存素材文件 file_token=${fileToken}`);
+          Logger.info(`已清理暂存素材文件 file_token`);
         } catch {
-          Logger.warn(`无法清理暂存素材文件 file_token=${fileToken}，请手动删除`);
+          Logger.warn(`无法清理暂存素材文件 file_token，请手动删除`);
         }
         throw importError;
       }
@@ -179,7 +186,10 @@ export class FeishuDocumentService extends FeishuBaseApiService {
    * @returns 文档信息对象，额外附加 _type 字段标识来源（'document' | 'wiki'），
    *          Wiki 文档额外附加 documentId 字段作为 obj_token 的别名
    */
-  public async getDocumentInfo(documentId: string, documentType?: 'document' | 'wiki'): Promise<any> {
+  public async getDocumentInfo(
+    documentId: string,
+    documentType?: 'document' | 'wiki',
+  ): Promise<any> {
     try {
       let isWikiLink: boolean;
 
@@ -193,19 +203,24 @@ export class FeishuDocumentService extends FeishuBaseApiService {
 
       if (isWikiLink) {
         const wikiToken = ParamUtils.processWikiToken(documentId);
-        const response = await this.get('/wiki/v2/spaces/get_node', { token: wikiToken, obj_type: 'wiki' });
+        const response = await this.get('/wiki/v2/spaces/get_node', {
+          token: wikiToken,
+          obj_type: 'wiki',
+        });
 
         if (!response.node || !response.node.obj_token) {
           throw new Error(`无法从Wiki节点获取文档ID: ${wikiToken}`);
         }
 
         const node = response.node;
-        Logger.debug(`获取Wiki文档信息: ${wikiToken} -> documentId: ${node.obj_token}`);
+        Logger.debug(`获取Wiki文档信息: 已解析`);
         return { ...node, documentId: node.obj_token, _type: 'wiki' };
       } else {
         const normalizedDocId = ParamUtils.processDocumentId(documentId);
-        const response = await this.get(`/docx/v1/documents/${normalizedDocId}`);
-        Logger.debug(`获取普通文档信息: ${normalizedDocId}`);
+        const response = await this.get(
+          `/docx/v1/documents/${normalizedDocId}`,
+        );
+        Logger.debug(`获取普通文档信息`);
         return { ...response, _type: 'document' };
       }
     } catch (error) {
@@ -219,10 +234,16 @@ export class FeishuDocumentService extends FeishuBaseApiService {
    * @param lang 语言，0 为中文，1 为英文，默认 0
    * @returns 文档的纯文本内容字符串
    */
-  public async getDocumentContent(documentId: string, lang: number = 0): Promise<string> {
+  public async getDocumentContent(
+    documentId: string,
+    lang: number = 0,
+  ): Promise<string> {
     try {
       const normalizedDocId = ParamUtils.processDocumentId(documentId);
-      const response = await this.get(`/docx/v1/documents/${normalizedDocId}/raw_content`, { lang });
+      const response = await this.get(
+        `/docx/v1/documents/${normalizedDocId}/raw_content`,
+        { lang },
+      );
       return response.content;
     } catch (error) {
       this.handleApiError(error, '获取文档内容失败');
@@ -235,13 +256,16 @@ export class FeishuDocumentService extends FeishuBaseApiService {
    * @param pageSize 每次分页请求的块数量，默认 500
    * @returns 文档的所有块对象数组
    */
-  public async getDocumentBlocks(documentId: string, pageSize: number = 500): Promise<any[]> {
+  public async getDocumentBlocks(
+    documentId: string,
+    pageSize: number = 500,
+  ): Promise<any[]> {
     try {
       const normalizedDocId = ParamUtils.processDocumentId(documentId);
       const endpoint = `/docx/v1/documents/${normalizedDocId}/blocks`;
       let pageToken = '';
       const allBlocks: any[] = [];
-      const cursors=new Set<string>();
+      const guard = new CursorGuard();
       let hasMore: boolean;
 
       do {
@@ -252,8 +276,7 @@ export class FeishuDocumentService extends FeishuBaseApiService {
         allBlocks.push(...(response.items || []));
         pageToken = response.page_token;
         hasMore = response.has_more;
-        if (hasMore && (!pageToken || cursors.has(pageToken))) throw new Error('Missing or repeated document cursor.');
-        cursors.add(pageToken);
+        guard.next(hasMore, pageToken);
       } while (hasMore);
 
       return allBlocks;

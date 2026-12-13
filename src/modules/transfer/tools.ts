@@ -56,12 +56,38 @@ export const transferTools = [
           maxPages: z.number().int().min(1).max(20).default(1),
         })
         .optional(),
+      retryIndices: z
+        .array(z.number().int().nonnegative())
+        .nonempty()
+        .max(30)
+        .optional()
+        .describe(
+          'Retry these zero-based positions from the identical files list. Not available with a mutable Base source.',
+        ),
       onConflict: z.enum(['fail', 'rename']).optional(),
     },
     false,
-    async ({ files, source, onConflict }, api) => {
+    async ({ files, source, onConflict, retryIndices }, api) => {
       if (!!files === !!source)
         throw new Error('Pass exactly one of files or source.');
+      if (retryIndices) {
+        if (
+          !files ||
+          new Set(retryIndices).size !== retryIndices.length ||
+          retryIndices.some((i) => i >= files.length)
+        )
+          throw new Error(
+            'Pass distinct retryIndices and the identical original files list.',
+          );
+        const result = await api.downloadAttachments(
+          retryIndices.map((i) => files[i]),
+          onConflict === 'rename',
+        );
+        return {
+          ...result,
+          retryIndices: result.retryIndices.map((i) => retryIndices[i]),
+        };
+      }
       if (files) return api.downloadAttachments(files, onConflict === 'rename');
       const {
         base,
@@ -119,6 +145,7 @@ export const transferTools = [
         : { downloaded: 0, failed: 0, results: [] };
       return {
         ...result,
+        retryIndices: undefined,
         missing,
         notInPage: recordIds?.filter(
           (id) => !selected.some((r) => r.record_id === id),
@@ -130,9 +157,18 @@ export const transferTools = [
   ),
   tableTool(
     'read_feishu_attachment',
-    'Extract text from Drive/Wiki files or embedded media (DOCX, PPTX, XLSX, PDF or UTF-8, 20 MiB). Use resourceType=file for Wiki file obj_token. Continue with nextOffset. No OCR. Download legacy .doc files instead.',
+    'Extract text from Drive/Wiki files or embedded media (DOCX, PPTX, XLSX, PDF or UTF-8, 20 MiB). Use resourceType=file for Wiki file obj_token. Continue with nextOffset. Legacy Office and OCR require optional local readers.',
     {
       ...downloadInput,
+      version: z
+        .string()
+        .optional()
+        .describe('Source revision to isolate cached previews.'),
+      fresh: z.boolean().default(false),
+      ocr: z
+        .boolean()
+        .default(false)
+        .describe('Opt-in local OCR for scans, requires server support.'),
       offset: z.number().int().nonnegative().default(0),
       limit: z.number().int().min(1).max(32000).default(8000),
     },
@@ -144,6 +180,7 @@ export const transferTools = [
         p.offset,
         p.limit,
         p.resourceType,
+        { fresh: p.fresh, version: p.version, ocr: p.ocr },
       ),
   ),
   tableTool(

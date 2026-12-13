@@ -1,7 +1,5 @@
 import { z } from 'zod';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { FeishuApiService } from '../../../services/feishuApiService.js';
-import { tableTool, registerTableTools } from '../../tableTools.js';
+import { tableTool } from '../../tableTools.js';
 
 const timestamp = z
   .string()
@@ -171,9 +169,3 @@ export const calendarTools = [
     },
   ),
 ];
-export function registerCalendarTools(
-  server: McpServer,
-  api: FeishuApiService,
-): void {
-  registerTableTools(server, api, calendarTools);
-}

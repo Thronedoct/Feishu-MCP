@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { LegacyRegistrar } from '../../legacy.js';
 import { z } from 'zod';
 import { formatErrorMessage } from '../../../utils/error.js';
 import { FeishuApiService } from '../../../services/feishuApiService.js';
@@ -19,7 +19,10 @@ import { errorResponse } from './toolHelpers.js';
 /**
  * 注册飞书文件夹相关的MCP工具
  */
-export function registerFolderTools(server: McpServer, feishuService: FeishuApiService): void {
+export function registerFolderTools(
+  server: LegacyRegistrar,
+  feishuService: FeishuApiService,
+): void {
   server.tool(
     'get_feishu_root_folder_info',
     'Retrieves the root folder in Feishu Drive, wiki spaces list, and "My Library". Use this when you need to browse folders or wiki spaces from the root. If you know the wiki node name, you can also use search_feishu_documents to directly locate specific wiki nodes instead of traversing from root. Returns root folder token, all wiki spaces, and personal library information.',
@@ -27,12 +30,14 @@ export function registerFolderTools(server: McpServer, feishuService: FeishuApiS
     async () => {
       try {
         const result = await getRootFolderInfo(feishuService);
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error(`获取飞书信息失败:`, error);
         return errorResponse(formatErrorMessage(error, '获取飞书信息失败'));
       }
-    }
+    },
   );
 
   server.tool(
@@ -41,18 +46,36 @@ export function registerFolderTools(server: McpServer, feishuService: FeishuApiS
     {
       folderToken: FolderTokenOptionalSchema,
       wikiContext: WikiSpaceNodeContextSchema,
-      pageToken: z.string().optional().describe('Drive mode pagination token. Pass next_page_token while has_more is true.'),
-      pageSize: z.number().int().min(1).max(200).default(200).describe('Drive mode page size, from 1 to 200. Wiki mode lists all child nodes.'),
+      pageToken: z
+        .string()
+        .optional()
+        .describe(
+          'Drive mode pagination token. Pass next_page_token while has_more is true.',
+        ),
+      pageSize: z
+        .number()
+        .int()
+        .min(1)
+        .max(200)
+        .default(200)
+        .describe(
+          'Drive mode page size, from 1 to 200. Wiki mode lists all child nodes.',
+        ),
     },
     async ({ folderToken, wikiContext, pageToken, pageSize }) => {
       try {
-        const result = await getFolderFiles({ folderToken, wikiContext, pageToken, pageSize }, feishuService);
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        const result = await getFolderFiles(
+          { folderToken, wikiContext, pageToken, pageSize },
+          feishuService,
+        );
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error(`获取文件列表失败:`, error);
         return errorResponse(`获取文件列表失败: ${formatErrorMessage(error)}`);
       }
-    }
+    },
   );
 
   server.tool(
@@ -64,12 +87,19 @@ export function registerFolderTools(server: McpServer, feishuService: FeishuApiS
     },
     async ({ folderToken, folderName }) => {
       try {
-        const result = await createFolder({ folderToken, folderName }, feishuService);
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        const result = await createFolder(
+          { folderToken, folderName },
+          feishuService,
+        );
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error(`创建飞书文件夹失败:`, error);
-        return errorResponse(`创建飞书文件夹失败: ${formatErrorMessage(error)}`);
+        return errorResponse(
+          `创建飞书文件夹失败: ${formatErrorMessage(error)}`,
+        );
       }
-    }
+    },
   );
 }

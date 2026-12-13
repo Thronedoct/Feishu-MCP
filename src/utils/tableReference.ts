@@ -1,3 +1,7 @@
+import {
+  parseLink,
+  token as checkedToken,
+} from '../core/resources/reference.js';
 interface WikiNodeResult {
   node: { obj_token: string; obj_type: string };
 }
@@ -10,20 +14,15 @@ export async function resolveTableToken(
 ): Promise<string> {
   if (/^[A-Za-z0-9_-]+$/.test(reference)) return reference;
 
-  const url = new URL(reference);
-  const [, kind, token] = url.pathname.split('/');
-  if (!token || !/^[A-Za-z0-9_-]+$/.test(token)) {
-    throw new Error(
-      'Provide a spreadsheet/Base token or a /sheets/, /base/, or /wiki/ URL.',
-    );
-  }
+  const { url, token } = parseLink(reference);
+  const kind = url.pathname.split('/')[1];
   if (kind === 'wiki') {
     const { node } = await getWikiNode(token);
     if (node.obj_type !== type)
       throw new Error(
         `Expected ${type}, but the Wiki node contains ${node.obj_type}.`,
       );
-    return node.obj_token;
+    return checkedToken(node.obj_token);
   }
   const expectedKind = type === 'sheet' ? 'sheets' : 'base';
   if (kind !== expectedKind)

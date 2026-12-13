@@ -17,13 +17,20 @@ const envCandidates = [
   resolve(process.cwd(), '.env'),
   resolve(homedir(), '.cache', 'feishu-mcp', '.env'),
 ];
-const envPath = envCandidates.find(p => existsSync(p));
+const envPath = envCandidates.find((p) => existsSync(p));
 if (envPath) loadDotEnv({ path: envPath });
 
 // CLI 模式日志策略：控制台静默（stdout 纯 JSON），但支持文件日志用于排查
 const logToFile = process.env.LOG_TO_FILE?.toLowerCase() === 'true';
 if (logToFile) {
-  const levelMap: Record<string, number> = { debug: 0, info: 1, log: 2, warn: 3, error: 4, none: 5 };
+  const levelMap: Record<string, number> = {
+    debug: 0,
+    info: 1,
+    log: 2,
+    warn: 3,
+    error: 4,
+    none: 5,
+  };
   const level = levelMap[process.env.LOG_LEVEL?.toLowerCase() ?? ''] ?? 1;
   Logger.configure({
     enabled: true,
@@ -48,18 +55,36 @@ interface CommandDef {
 // key 为空字符串表示默认子命令（即直接执行父命令时）
 const COMMAND_REGISTRY: Record<string, Record<string, CommandDef>> = {
   config: {
-    '':    { description: '查看当前生效配置',                    handler: (_)    => handleConfigShow(envPath) },
-    set:   { description: '修改配置 <KEY> <VALUE>（不带参数可查看所有可用 KEY）', handler: (args) => handleConfigSet(args[0], args[1], envPath) },
+    '': {
+      description: '查看当前生效配置',
+      handler: (_) => handleConfigShow(envPath),
+    },
+    set: {
+      description: '修改配置 <KEY> <VALUE>（不带参数可查看所有可用 KEY）',
+      handler: (args) => handleConfigSet(args[0], args[1], envPath),
+    },
   },
   auth: {
-    '':     { description: '查看 token 授权状态',               handler: (_) => handleAuthStatus() },
-    logout: { description: '清除已缓存的 token',                handler: (_) => handleAuthLogout() },
+    '': {
+      description: '查看 token 授权状态',
+      handler: (_) => handleAuthStatus(),
+    },
+    logout: {
+      description: '清除已缓存的 token',
+      handler: (_) => handleAuthLogout(),
+    },
   },
   guide: {
-    '':     { description: '飞书应用配置指南（步骤说明）',        handler: (_) => handleGuide() },
+    '': {
+      description: '飞书应用配置指南（步骤说明）',
+      handler: (_) => handleGuide(),
+    },
   },
   help: {
-    '':     { description: '查看工具详细说明 <tool-name>（不带参数列出所有工具）', handler: (args) => handleHelp(args) },
+    '': {
+      description: '查看工具详细说明 <tool-name>（不带参数列出所有工具）',
+      handler: (args) => handleHelp(args),
+    },
   },
 };
 
@@ -73,7 +98,7 @@ async function main(): Promise<void> {
     const subKey = sub && sub in subMap ? sub : '';
     const def = subMap[subKey];
     if (def) {
-      const args = subKey ? rest : (sub ? [sub, ...rest] : []);
+      const args = subKey ? rest : sub ? [sub, ...rest] : [];
       await def.handler(args);
       process.exit(0);
     }
@@ -84,22 +109,31 @@ async function main(): Promise<void> {
 
   // 无参数时打印帮助（按认证类型过滤工具列表，自动从注册表生成子命令说明）
   if (!toolName || toolName === '--help' || toolName === '-h') {
-    const authType = (process.env.FEISHU_AUTH_TYPE ?? 'tenant') as 'tenant' | 'user';
+    const authType = (process.env.FEISHU_AUTH_TYPE ?? 'tenant') as
+      | 'tenant'
+      | 'user';
     const subcommands: Record<string, string> = {};
     for (const [c, subMap] of Object.entries(COMMAND_REGISTRY)) {
       for (const [s, def] of Object.entries(subMap)) {
         subcommands[s ? `${c} ${s}` : c] = def.description;
       }
     }
-    process.stdout.write(JSON.stringify({
-      usage: "feishu-tool <tool-name> '<json-params>'",
-      subcommands,
-      authType,
-      toolsNote: authType === 'tenant'
-        ? 'task/member 工具需 FEISHU_AUTH_TYPE=user 才可用'
-        : '所有工具均可用',
-      tools: listTools(authType),
-    }, null, 2) + '\n');
+    process.stdout.write(
+      JSON.stringify(
+        {
+          usage: "feishu-tool <tool-name> '<json-params>'",
+          subcommands,
+          authType,
+          toolsNote:
+            authType === 'tenant'
+              ? 'task/member 工具需 FEISHU_AUTH_TYPE=user 才可用'
+              : '所有工具均可用',
+          tools: listTools(authType),
+        },
+        null,
+        2,
+      ) + '\n',
+    );
     process.exit(0);
   }
 
@@ -109,7 +143,8 @@ async function main(): Promise<void> {
     params = JSON.parse(rawParams);
   } catch {
     process.stdout.write(
-      JSON.stringify({ error: `参数解析失败，请提供合法的 JSON 字符串: ${rawParams}` }) + '\n'
+      JSON.stringify({ error: `参数解析失败，请提供合法的 JSON 字符串` }) +
+        '\n',
     );
     process.exit(1);
   }
@@ -118,7 +153,9 @@ async function main(): Promise<void> {
   try {
     const result = await dispatch(toolName, params);
     // 若工具已返回序列化字符串（如 get_feishu_document_blocks），直接输出避免双重编码
-    process.stdout.write((typeof result === 'string' ? result : JSON.stringify(result)) + '\n');
+    process.stdout.write(
+      (typeof result === 'string' ? result : JSON.stringify(result)) + '\n',
+    );
     process.exit(hasPartialToolFailure(toolName, result) ? 1 : 0);
   } catch (err: unknown) {
     process.stdout.write(JSON.stringify(buildCliErrorResponse(err)) + '\n');

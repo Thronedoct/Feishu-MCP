@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { LegacyRegistrar } from '../../legacy.js';
 import { formatErrorMessage } from '../../../utils/error.js';
 import { FeishuApiService } from '../../../services/feishuApiService.js';
 import { Logger } from '../../../utils/logger.js';
@@ -13,7 +13,10 @@ import {
  * 注册飞书成员 MCP 工具
  * get_feishu_users：统一按「名称搜索」或「ID 批量获取」两种方式查询用户
  */
-export function registerMemberTools(server: McpServer, feishuService: FeishuApiService): void {
+export function registerMemberTools(
+  server: LegacyRegistrar,
+  feishuService: FeishuApiService,
+): void {
   server.tool(
     'get_feishu_users',
     'Get Feishu users by either (1) name search or (2) user IDs. Provide exactly one: queries [{ query, pageToken? }, ...] (1–20 items; pageToken per query for pagination), OR userIdsParam [{ id, idType }, ...] (1–50 items) to batch get by ID. Returns user list with basic info: open_id, user_id, name, department_ids, email, mobile, status, avatar, etc.',
@@ -28,8 +31,10 @@ export function registerMemberTools(server: McpServer, feishuService: FeishuApiS
         return { content: [{ type: 'text', text }] };
       } catch (error) {
         Logger.error('get_feishu_users 失败:', error);
-        return errorResponse(`get_feishu_users 失败: ${formatErrorMessage(error)}`);
+        return errorResponse(
+          `get_feishu_users 失败: ${formatErrorMessage(error)}`,
+        );
       }
-    }
+    },
   );
 }

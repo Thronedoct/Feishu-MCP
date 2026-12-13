@@ -28,7 +28,7 @@ export class FeishuSearchService extends FeishuBaseApiService {
   ): Promise<any> {
     try {
       Logger.info(
-        `开始搜索文档，关键字: ${searchKey}, maxSize: ${maxSize || '未指定'}, offset: ${offset}`,
+        `开始搜索文档, maxSize: ${maxSize || '未指定'}, offset: ${offset}`,
       );
 
       const endpoint = '/suite/docs-api/search/object';
@@ -55,7 +55,6 @@ export class FeishuSearchService extends FeishuBaseApiService {
           `请求搜索文档，offset: ${currentOffset}, count: ${PAGE_SIZE}`,
         );
         const response = await this.post(endpoint, payload);
-        Logger.debug('搜索响应:', JSON.stringify(response, null, 2));
 
         if (response?.docs_entities) {
           const resultCount = response.docs_entities.length;
@@ -78,7 +77,6 @@ export class FeishuSearchService extends FeishuBaseApiService {
             `文档搜索进度: 已获取 ${allResults.length} 条，hasMore: ${hasMore}`,
           );
         } else {
-          Logger.warn('搜索响应格式异常:', JSON.stringify(response, null, 2));
           hasMore = false;
         }
       }
@@ -107,9 +105,7 @@ export class FeishuSearchService extends FeishuBaseApiService {
     pageToken?: string,
   ): Promise<any> {
     try {
-      Logger.info(
-        `开始搜索知识库，关键字: ${query}, maxSize: ${maxSize || '未指定'}, pageToken: ${pageToken || '无'}`,
-      );
+      Logger.info(`开始搜索知识库, maxSize: ${maxSize || '未指定'}`);
 
       const endpoint = '/wiki/v1/nodes/search';
       const PAGE_SIZE = 20;
@@ -131,11 +127,8 @@ export class FeishuSearchService extends FeishuBaseApiService {
         const url = `${endpoint}?${params}`;
 
         const payload = { query };
-        Logger.debug(
-          `请求搜索知识库，pageSize: ${size}, pageToken: ${currentPageToken || '无'}`,
-        );
+        Logger.debug(`请求搜索知识库，pageSize: ${size}`);
         const response = await this.post(url, payload);
-        Logger.debug('知识库搜索响应:', JSON.stringify(response, null, 2));
 
         if (response?.items) {
           const resultCount = response.items?.length || 0;
@@ -162,10 +155,7 @@ export class FeishuSearchService extends FeishuBaseApiService {
             `知识库搜索进度: 已获取 ${allResults.length} 条，hasMore: ${hasMore}`,
           );
         } else {
-          Logger.warn(
-            '知识库搜索响应格式异常:',
-            JSON.stringify(response, null, 2),
-          );
+          Logger.warn('知识库搜索响应格式异常:');
           hasMore = false;
         }
       }
@@ -214,9 +204,7 @@ export class FeishuSearchService extends FeishuBaseApiService {
 
       const MAX_TOTAL_RESULTS = 100;
       const docOffset = offset ?? 0;
-      Logger.info(
-        `开始统一搜索，关键字: ${searchKey}, 类型: ${searchType}, offset: ${docOffset}, pageToken: ${pageToken || '无'}`,
-      );
+      Logger.info(`开始统一搜索, 类型: ${searchType}, offset: ${docOffset}`);
 
       const documents: any[] = [];
       const wikis: any[] = [];
@@ -257,7 +245,7 @@ export class FeishuSearchService extends FeishuBaseApiService {
             wikiPageToken = wikiResult.pageToken;
             wikiHasMore = wikiResult.hasMore;
             Logger.debug(
-              `知识库搜索: 获取 ${wikiResult.items.length} 条，pageToken: ${wikiPageToken || '无'}, hasMore: ${wikiHasMore}`,
+              `知识库搜索: 获取 ${wikiResult.items.length} 条, hasMore: ${wikiHasMore}`,
             );
           } else {
             wikiHasMore = false;

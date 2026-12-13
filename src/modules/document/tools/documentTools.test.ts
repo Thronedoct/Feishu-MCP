@@ -8,9 +8,7 @@ import {
   registerDocumentTools,
 } from './documentTools.js';
 import { WikiMovePartialFailureError } from '../toolApi/documentToolApi.js';
-import {
-  DocumentTitleOptionalSchema,
-} from '../../../types/documentSchema.js';
+import { DocumentTitleOptionalSchema } from '../../../types/documentSchema.js';
 import type { FeishuApiService } from '../../../services/feishuApiService.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -22,7 +20,7 @@ test('MCP Markdown import tool does not expose localPath', () => {
     tool: (...args: any[]) => {
       registrations.push(args);
     },
-  } as unknown as import('@modelcontextprotocol/sdk/server/mcp.js').McpServer;
+  } as import('../../legacy.js').LegacyRegistrar;
 
   const previousNodeEnv = process.env.NODE_ENV;
   delete process.env.NODE_ENV;
@@ -38,7 +36,10 @@ test('MCP Markdown import tool does not expose localPath', () => {
   );
   assert.ok(registration);
   assert.equal(registration[2].localPath, undefined);
-  assert.doesNotMatch(registration[2].markdown.description ?? '', /localPath|stdio/i);
+  assert.doesNotMatch(
+    registration[2].markdown.description ?? '',
+    /localPath|stdio/i,
+  );
 });
 
 test('markdown import schema matches cli runtime constraints', () => {
@@ -50,9 +51,15 @@ test('markdown import schema matches cli runtime constraints', () => {
   );
   assert.match(schema.description, /personal Drive root/i);
   assert.doesNotMatch(schema.description, /CLI mode|stdio/i);
-  assert.doesNotMatch(schema.description, /creating an import task|polling until/i);
+  assert.doesNotMatch(
+    schema.description,
+    /creating an import task|polling until/i,
+  );
   assert.equal(schema.arguments.properties.markdown.minLength, 1);
-  assert.doesNotMatch(schema.arguments.properties.markdown.description, /CLI mode|stdio/i);
+  assert.doesNotMatch(
+    schema.arguments.properties.markdown.description,
+    /CLI mode|stdio/i,
+  );
   assert.equal(schema.arguments.properties.localPath.minLength, 1);
   assert.equal(schema.arguments.properties.localPath.pattern, '.*\\S.*');
   assert.doesNotMatch(

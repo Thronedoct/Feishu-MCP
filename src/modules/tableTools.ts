@@ -1,3 +1,5 @@
+import { checkPolicy, permitted } from '../core/auth/policy.js';
+import { caller } from '../core/auth/identity.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -24,6 +26,7 @@ function diagnostic(error: unknown, toolName: string) {
     apiError?: { code: number };
     status?: number;
     code?: number;
+    logId?: string;
   };
   const code = e?.apiError?.code ?? e?.code ?? e?.status;
   const download =
@@ -48,6 +51,7 @@ function diagnostic(error: unknown, toolName: string) {
   return {
     code,
     suggestion: guides[String(code)],
+    logId: e?.logId,
     retryable: [429, 99991400, 502, 503, 504].includes(Number(code)),
   };
 }
@@ -78,10 +82,33 @@ export function tableTool<S extends z.ZodRawShape>(
 
 export interface TableTool {
   name: string;
+  legacy?: boolean;
   description: string;
   schema: z.AnyZodObject;
   readOnly: boolean;
   execute(params: unknown, api: FeishuApiService): Promise<unknown>;
+}
+
+export function inputSchema(tool: TableTool) {
+  return !tool.readOnly && process.env.FEISHU_CONFIRM_DESTRUCTIVE === 'true'
+    ? tool.schema.extend({
+        confirmation: z
+          .string()
+          .uuid()
+          .optional()
+          .describe('Single-use confirmation returned by the preview.'),
+      })
+    : tool.schema;
+}
+
+export async function invokeTool(
+  tool: TableTool,
+  api: FeishuApiService,
+  params: unknown,
+) {
+  const { confirmation, ...input } = inputSchema(tool).parse(params);
+  const preview = checkPolicy(tool.name, tool.readOnly, input, confirmation);
+  return preview ?? tool.execute(input, api);
 }
 
 /** Share validation and error reporting between MCP and CLI entry points. */
@@ -91,22 +118,39 @@ export function registerTableTools(
   tools: TableTool[],
 ): void {
   for (const tool of tools) {
+    if (!permitted(tool.name, tool.readOnly)) continue;
     server.registerTool(
       tool.name,
       {
         description: tool.description,
-        inputSchema: tool.schema.shape,
+        inputSchema: inputSchema(tool).shape,
         annotations: { readOnlyHint: tool.readOnly },
       },
       async (params: unknown): Promise<CallToolResult> => {
         const id = randomUUID().slice(0, 8);
         const start = Date.now();
         try {
-          const result = await tool.execute(params, api);
+          const result = await invokeTool(tool, api, params);
+          if (
+            tool.legacy &&
+            result &&
+            typeof result === 'object' &&
+            'content' in result
+          ) {
+            const response = result as CallToolResult;
+            logTool(tool.name, response.isError ? 'failed' : 'ok', {
+              id,
+              ms: Date.now() - start,
+              auth: caller().authType,
+            });
+            return response;
+          }
           const text = JSON.stringify(result) ?? 'null';
           const stats = result as
             | {
                 downloaded?: number;
+                total?: number;
+                complete?: boolean;
                 failed?: number;
                 pages?: number;
                 returnedRecords?: number;
@@ -115,13 +159,23 @@ export function registerTableTools(
             | undefined;
           const metrics = {
             id,
+            auth: caller().authType,
             ms: Date.now() - start,
             bytes: Buffer.byteLength(text),
             pages: stats?.pages,
             rows: stats?.returnedRecords,
+            complete: stats?.complete,
+            total: stats?.total,
             hasMore: stats?.has_more,
             downloaded: stats?.downloaded,
             failed: stats?.failed,
+            requested:
+              stats?.downloaded !== undefined
+                ? stats.downloaded + (stats.failed ?? 0)
+                : undefined,
+            resource: tool.name.includes('attachment')
+              ? 'attachment'
+              : undefined,
           };
           logTool(tool.name, stats?.failed ? 'partial' : 'ok', metrics);
           return { content: [{ type: 'text', text }] };
@@ -129,8 +183,11 @@ export function registerTableTools(
           const info = diagnostic(error, tool.name);
           logTool(tool.name, 'failed', {
             id,
+            auth: caller().authType,
             ms: Date.now() - start,
             code: Number(info.code) || 'validation',
+            logId: info.logId,
+            retryable: tool.readOnly && info.retryable,
           });
           return {
             isError: true,

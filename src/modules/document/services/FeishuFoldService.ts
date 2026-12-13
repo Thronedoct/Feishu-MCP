@@ -51,7 +51,7 @@ export class FeishuFoldService extends FeishuBaseApiService {
         page_size: pageSize,
       });
       Logger.debug(
-        `获取文件夹(${folderToken})中的文件清单成功，文件数量: ${response.files?.length || 0}`,
+        `获取文件夹()中的文件清单成功，文件数量: ${response.files?.length || 0}`,
       );
       return response;
     } catch (error) {
@@ -71,9 +71,7 @@ export class FeishuFoldService extends FeishuBaseApiService {
         folder_token: folderToken,
         name,
       });
-      Logger.debug(
-        `文件夹创建成功, token: ${response.token}, url: ${response.url}`,
-      );
+      Logger.debug(`文件夹创建成功`);
       return response;
     } catch (error) {
       this.handleApiError(error, '创建文件夹失败');
@@ -100,9 +98,7 @@ export class FeishuFoldService extends FeishuBaseApiService {
         const params: any = { page_size: pageSize };
         if (pageToken) params.page_token = pageToken;
 
-        Logger.debug(
-          `请求知识空间列表，page_token: ${pageToken || 'null'}, page_size: ${pageSize}`,
-        );
+        Logger.debug(`请求知识空间列表, page_size: ${pageSize}`);
         const response = await this.get(endpoint, params);
 
         if (response?.items) {
@@ -144,9 +140,7 @@ export class FeishuFoldService extends FeishuBaseApiService {
     pageSize: number = 20,
   ): Promise<any> {
     try {
-      Logger.info(
-        `开始获取知识空间子节点列表，space_id: ${spaceId}, parent_node_token: ${parentNodeToken || 'null'}`,
-      );
+      Logger.info(`开始获取知识空间子节点列表`);
       const endpoint = `/wiki/v2/spaces/${spaceId}/nodes`;
       const allItems: any[] = [];
       const guard = new CursorGuard();
@@ -158,9 +152,7 @@ export class FeishuFoldService extends FeishuBaseApiService {
         if (parentNodeToken) params.parent_node_token = parentNodeToken;
         if (pageToken) params.page_token = pageToken;
 
-        Logger.debug(
-          `请求知识空间子节点列表，page_token: ${pageToken || 'null'}`,
-        );
+        Logger.debug(`请求知识空间子节点列表`);
         const response = await this.get(endpoint, params);
 
         if (response?.items) {
@@ -205,7 +197,7 @@ export class FeishuFoldService extends FeishuBaseApiService {
       if (spaceId === 'my_library') params.lang = lang;
 
       const response = await this.get(`/wiki/v2/spaces/${spaceId}`, params);
-      Logger.debug(`获取知识空间信息成功 (space_id: ${spaceId}):`, response);
+      Logger.debug(`获取知识空间信息成功 (space_id):`, response);
       return response?.space || response;
     } catch (error) {
       this.handleApiError(error, `获取知识空间信息失败 (space_id: ${spaceId})`);
@@ -225,9 +217,7 @@ export class FeishuFoldService extends FeishuBaseApiService {
     parentNodeToken?: string,
   ): Promise<any> {
     try {
-      Logger.info(
-        `开始创建知识空间节点，space_id: ${spaceId}, title: ${title}, parent_node_token: ${parentNodeToken || 'null（根节点）'}`,
-      );
+      Logger.info(`开始创建知识空间节点`);
       const endpoint = `/wiki/v2/spaces/${spaceId}/nodes`;
       const payload: any = { title, obj_type: 'docx', node_type: 'origin' };
       if (parentNodeToken) payload.parent_node_token = parentNodeToken;
@@ -235,9 +225,7 @@ export class FeishuFoldService extends FeishuBaseApiService {
       const response = await this.post(endpoint, payload);
 
       const node = response.node;
-      Logger.info(
-        `知识空间节点创建成功，node_token: ${node.node_token}, obj_token: ${node.obj_token}`,
-      );
+      Logger.info(`知识空间节点创建成功`);
       return node;
     } catch (error) {
       this.handleApiError(error, '创建知识空间节点失败');
@@ -267,9 +255,7 @@ export class FeishuFoldService extends FeishuBaseApiService {
         `/wiki/v2/spaces/${spaceId}/nodes/move_docs_to_wiki`,
         payload,
       );
-      Logger.debug(
-        `移动云空间文档至知识空间请求成功，space_id: ${spaceId}, obj_token: ${objToken}`,
-      );
+      Logger.debug(`移动云空间文档至知识空间请求成功`);
       return response;
     } catch (error) {
       this.handleApiError(error, '移动云空间文档至知识空间失败');
@@ -286,7 +272,7 @@ export class FeishuFoldService extends FeishuBaseApiService {
       const response = await this.get(`/wiki/v2/tasks/${taskId}`, {
         task_type: 'move',
       });
-      Logger.debug(`获取知识库移动任务结果成功，task_id: ${taskId}`);
+      Logger.debug(`获取知识库移动任务结果成功`);
       return response;
     } catch (error) {
       this.handleApiError(error, '获取知识库移动任务结果失败');

@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { formatErrorMessage } from '../../../utils/error.js';
 import { FeishuApiService } from '../../../services/feishuApiService.js';
 import { Logger } from '../../../utils/logger.js';
-import { BlockConfigSchema, BlockConfigsSchema } from '../../../types/documentSchema.js';
+import {
+  BlockConfigSchema,
+  BlockConfigsSchema,
+} from '../../../types/documentSchema.js';
 
 export const WHITEBOARD_NODE_THUMBNAIL_THRESHOLD = 200;
 export const BATCH_SIZE = 50;
@@ -21,7 +24,9 @@ const BLOCK_TYPE_WHITEBOARD = 43;
 
 export type McpTextResponse = { content: [{ type: 'text'; text: string }] };
 
-export function errorResponse(text: string): McpTextResponse & { isError: true } {
+export function errorResponse(
+  text: string,
+): McpTextResponse & { isError: true } {
   return { isError: true, content: [{ type: 'text', text }] };
 }
 
@@ -40,8 +45,8 @@ export function validateFolderOrWikiContext(
   if (folderToken && wikiContext) {
     return errorResponse(
       '错误：不能同时提供 folderToken 和 wikiContext 参数，请选择其中一种模式。\n' +
-      '- 使用 folderToken 在飞书文档目录中操作\n' +
-      '- 使用 wikiContext 在知识库中操作',
+        '- 使用 folderToken 在飞书文档目录中操作\n' +
+        '- 使用 wikiContext 在知识库中操作',
     );
   }
   if (!folderToken && !wikiContext) {
@@ -76,22 +81,27 @@ export function prepareBlockContents(
   feishuService: FeishuApiService,
 ): PrepareBlockResult {
   const parsed = BlockConfigsSchema.safeParse(configs);
-  if (!parsed.success) return { ok: false, error: errorResponse(parsed.error.message) };
+  if (!parsed.success)
+    return { ok: false, error: errorResponse(parsed.error.message) };
   const contents: any[] = [];
   for (const { blockType, options = {} } of parsed.data) {
     try {
       const blockContent = feishuService.createBlockContent(blockType, options);
       if (blockContent) {
         contents.push(blockContent);
-        Logger.info(`已准备 ${blockType} 块，内容: ${JSON.stringify(blockContent).substring(0, 100)}...`);
       } else {
-        return { ok: false, error: errorResponse(`无法创建 ${blockType} 块，请检查 options。`) };
+        return {
+          ok: false,
+          error: errorResponse(`无法创建 ${blockType} 块，请检查 options。`),
+        };
       }
     } catch (err) {
       Logger.error(`处理块类型 ${blockType} 时出错: ${err}`);
       return {
         ok: false,
-        error: errorResponse(`处理块类型"${blockType}"时出错: ${err}\n请检查该块类型的配置是否正确。`),
+        error: errorResponse(
+          `处理块类型"${blockType}"时出错: ${err}\n请检查该块类型的配置是否正确。`,
+        ),
       };
     }
   }
@@ -105,10 +115,15 @@ export function prepareBlockContents(
 /**
  * 从块列表中提取图片块（block_type=27）和画板块（block_type=43）。
  */
-export function extractSpecialBlocks(blocks: any[]): { imageBlocks: any[]; whiteboardBlocks: any[] } {
+export function extractSpecialBlocks(blocks: any[]): {
+  imageBlocks: any[];
+  whiteboardBlocks: any[];
+} {
   return {
-    imageBlocks: blocks.filter(b => b.block_type === BLOCK_TYPE_IMAGE),
-    whiteboardBlocks: blocks.filter(b => b.block_type === BLOCK_TYPE_WHITEBOARD),
+    imageBlocks: blocks.filter((b) => b.block_type === BLOCK_TYPE_IMAGE),
+    whiteboardBlocks: blocks.filter(
+      (b) => b.block_type === BLOCK_TYPE_WHITEBOARD,
+    ),
   };
 }
 
@@ -124,20 +139,22 @@ export function buildSpecialBlockHints(
   if (imageBlocks.length > 0) {
     hints.imageBlocksInfo = {
       count: imageBlocks.length,
-      blockIds: imageBlocks.map(b => b.block_id),
-      reminder: '检测到图片块已创建！请使用 upload_and_bind_image_to_block 工具上传图片并绑定到对应的块ID。',
+      blockIds: imageBlocks.map((b) => b.block_id),
+      reminder:
+        '检测到图片块已创建！请使用 upload_and_bind_image_to_block 工具上传图片并绑定到对应的块ID。',
     };
   }
 
   if (whiteboardBlocks.length > 0) {
     hints.whiteboardBlocksInfo = {
       count: whiteboardBlocks.length,
-      blocks: whiteboardBlocks.map(b => ({
+      blocks: whiteboardBlocks.map((b) => ({
         blockId: b.block_id,
         token: b.board?.token,
         align: b.board?.align,
       })),
-      reminder: '检测到画板块已创建！请使用 fill_whiteboard_with_plantuml 工具填充画板内容，使用返回的 token 作为 whiteboardId 参数。支持 PlantUML (syntax_type: "plantuml") 和 Mermaid (syntax_type: "mermaid") 两种格式。',
+      reminder:
+        '检测到画板块已创建！请使用 fill_whiteboard_with_plantuml 工具填充画板内容，使用返回的 token 作为 whiteboardId 参数。支持 PlantUML (syntax_type: "plantuml") 和 Mermaid (syntax_type: "mermaid") 两种格式。',
     };
   }
 

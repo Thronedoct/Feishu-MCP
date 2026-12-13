@@ -19,7 +19,7 @@ import {
   isConfiguredUserKeyProvided,
 } from '../utils/auth/index.js';
 import { getRequiredScopes } from './constants/feishuScopes.js';
-import { ModuleRegistry } from '../modules/index.js';
+import { enabledModules as resolveModules } from '../modules/enabled.js';
 
 /**
  * API请求错误接口
@@ -101,11 +101,28 @@ export abstract class BaseApiService {
         status: error.response.status,
         err: formatErrorMessage(error, message),
         apiError: responseData,
-        logId: responseData?.log_id,
+        logId:
+          responseData?.log_id ??
+          responseData?.error?.log_id ??
+          error.response.headers['x-tt-logid'],
       };
       throw apiError;
     }
 
+    if (error instanceof Error && 'status' in error) throw error;
+    if (error instanceof AxiosError) {
+      const timedOut =
+        error.code === 'ECONNABORTED' ||
+        error.code === 'ETIMEDOUT' ||
+        error.code === 'ERR_CANCELED';
+      const status = timedOut ? 504 : 503;
+      throw {
+        status,
+        err: timedOut
+          ? 'Request timed out. Verify writes before retrying.'
+          : 'Request unavailable. Verify writes before retrying.',
+      } as ApiError;
+    }
     // 处理其他类型的错误
     const errorMessage =
       error instanceof Error
@@ -493,9 +510,7 @@ export abstract class BaseApiService {
         tokenCacheManager.removeUserToken(clientKey);
         const authUrl = this.generateUserAuthUrl(baseUrl, userKey);
         Logger.infoOnce('[认证] 需要用户授权，授权链接已生成');
-        throw new Error(
-          `你需要在给用户展示如下信息：/"请在浏览器打开以下链接进行授权：\n\n[点击授权](${authUrl})/n`,
-        );
+        throw new Error(`请在浏览器中重新授权。\n\n[点击授权](${authUrl})`);
       } else {
         Logger.warnOnce('[认证] 因安全策略拒绝使用缓存，需要提供 user-key');
         throw new Error(
@@ -627,10 +642,7 @@ export abstract class BaseApiService {
     const redirect_uri = `${redirectBaseUrl}/callback`;
     const authType = config.feishu.authType;
     const enabledIds = config.features.enabledModules;
-    const effectiveModules = ModuleRegistry.getEnabledModules(
-      enabledIds,
-      authType,
-    ).map((m) => m.id);
+    const effectiveModules = resolveModules(enabledIds, authType);
     const scopeList = getRequiredScopes(effectiveModules, authType);
     const scope = encodeURIComponent(scopeList.join(' '));
     const state = AuthUtils.encodeState(

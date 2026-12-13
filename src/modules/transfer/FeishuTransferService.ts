@@ -1,3 +1,5 @@
+import { TextCache, mapLimited } from '../../core/cache.js';
+import { parseLink } from '../../core/resources/reference.js';
 import {
   link,
   mkdtemp,
@@ -6,7 +8,7 @@ import {
   readFile,
   realpath,
   stat,
-  writeFile,
+  rename as replaceFile,
   lstat,
 } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -36,33 +38,10 @@ export interface Attachment extends DownloadReference {
 function parseReference({ fileToken, resourceType, extra }: DownloadReference) {
   if (/^[\w-]+$/.test(fileToken))
     return { token: fileToken, type: resourceType, extra };
-  const url = URL.parse(fileToken);
-  if (
-    url?.protocol === 'https:' &&
-    !url.username &&
-    !url.password &&
-    !url.port
-  ) {
-    const api = url.pathname.match(
-      /^\/open-apis\/drive\/v1\/(medias|files)\/([\w-]+)\/download$/,
-    );
-    if (
-      api &&
-      ['open.feishu.cn', 'open.larksuite.com'].includes(url.hostname)
-    ) {
-      return {
-        token: api[2],
-        type: api[1] === 'files' ? 'file' : 'media',
-        extra: extra ?? url.searchParams.get('extra'),
-      };
-    }
-    const link = url.pathname.match(/^\/(wiki|file)\/([\w-]+)\/?$/);
-    if (link && /(^|\.)(feishu\.cn|larksuite\.com)$/.test(url.hostname))
-      return { token: link[2], type: link[1], extra };
-  }
-  throw new Error(
-    'Expected a file token, Feishu Wiki/file link or download URL.',
-  );
+  const { token, type, url } = parseLink(fileToken);
+  if (!['file', 'media', 'wiki'].includes(type))
+    throw new Error('Use the online document reader or export tool.');
+  return { token, type, extra: extra ?? url.searchParams.get('extra') };
 }
 
 function downloadCode(error: unknown): number | undefined {
@@ -98,6 +77,7 @@ export async function importPath(localPath: string): Promise<string> {
   return resolved;
 }
 export class FeishuTransferService extends FeishuBaseApiService {
+  private readonly previews = new TextCache();
   private async openDownload(ref: DownloadReference): Promise<Readable> {
     let { token, type, extra } = parseReference(ref);
     if (type === 'wiki') {
@@ -153,19 +133,41 @@ export class FeishuTransferService extends FeishuBaseApiService {
     offset: number,
     limit: number,
     resourceType?: DownloadReference['resourceType'],
+    options: { version?: string; fresh?: boolean; ocr?: boolean } = {},
   ) {
-    const stream = await this.openDownload({ fileToken, extra, resourceType });
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of stream) {
-      size += chunk.length;
-      if (size > 20 * 1024 * 1024)
-        throw new Error('Preview limit: 20 MiB. Download instead.');
-      chunks.push(chunk);
-    }
-    return JSON.parse(
-      (await preview(Buffer.concat(chunks), 'text', offset, limit)).toString(),
+    const text = await this.previews.get(
+      [fileToken, extra, resourceType, options.version, Boolean(options.ocr)],
+      async () => {
+        const stream = await this.openDownload({
+          fileToken,
+          extra,
+          resourceType,
+        });
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of stream) {
+          size += chunk.length;
+          if (size > 20 * 1024 * 1024)
+            throw new Error('Preview limit: 20 MiB. Download instead.');
+          chunks.push(chunk);
+        }
+        const data = await preview(
+          Buffer.concat(chunks),
+          options.ocr ? 'ocr' : 'text',
+          0,
+          2_000_000,
+        );
+        return JSON.parse(data.toString()).text as string;
+      },
+      options.fresh,
     );
+    const chars = Array.from(text);
+    const end = Math.min(chars.length, offset + limit);
+    return {
+      text: chars.slice(offset, end).join(''),
+      total: chars.length,
+      nextOffset: end < chars.length ? end : null,
+    };
   }
 
   private async saveAttachment(
@@ -220,25 +222,26 @@ export class FeishuTransferService extends FeishuBaseApiService {
     if (!files.length || files.length > 30)
       throw new Error('Select 1 to 30 attachments per batch.');
     const root = await fileRoot();
-    const results = [];
-    for (const file of files) {
-      const { fileName } = file;
+    // Resolve same-name collisions in input order. Independent names may download in parallel.
+    const names = files.map((f) => f.fileName.toLowerCase());
+    const limit = new Set(names).size === names.length ? 3 : 1;
+    const results = await mapLimited(files, limit, async (file) => {
       try {
-        results.push(await this.saveAttachment(root, file, rename));
+        return await this.saveAttachment(root, file, rename);
       } catch (error) {
         const message =
           (error as NodeJS.ErrnoException).code === 'EEXIST'
             ? 'File already exists. Choose a different fileName.'
             : formatErrorMessage(error);
-        results.push({
-          fileName,
+        return {
+          fileName: file.fileName,
           recordId: file.recordId,
           field: file.field,
           code: downloadCode(error),
           error: message,
-        });
+        };
       }
-    }
+    });
     const failures = results.filter((item) => 'error' in item);
     const downloaded = results.length - failures.length;
     if (!downloaded) {
@@ -247,7 +250,10 @@ export class FeishuTransferService extends FeishuBaseApiService {
         code: codes.size === 1 ? failures[0].code : undefined,
       });
     }
-    return { downloaded, failed: failures.length, results };
+    const retryIndices = results.flatMap((result, index) =>
+      'error' in result ? [index] : [],
+    );
+    return { downloaded, failed: failures.length, results, retryIndices };
   }
 
   async importTable(
@@ -365,24 +371,32 @@ export class FeishuTransferService extends FeishuBaseApiService {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
     }
-    const buffer = Buffer.from(
-      await this.request<ArrayBuffer>(
+    const dir = await mkdtemp(path.join(path.dirname(destination), '.export-'));
+    try {
+      const temp = path.join(dir, 'file');
+      const input = await this.request<Readable>(
         `/drive/v1/export_tasks/file/${encodeURIComponent(result.file_token)}/download`,
         'GET',
         undefined,
         true,
         {},
-        'arraybuffer',
-      ),
-    );
-    await writeFile(destination, buffer, {
-      flag: overwrite ? 'w' : 'wx',
-      mode: 0o600,
-    });
-    return {
-      localPath: destination,
-      bytes: buffer.length,
-      format: result.file_extension,
-    };
+        'stream',
+      );
+      await pipeline(
+        input,
+        createWriteStream(temp, { flags: 'wx', mode: 0o600 }),
+      );
+      const { size } = await stat(temp);
+      if (!size) throw new Error('Empty export.');
+      if (overwrite) await replaceFile(temp, destination);
+      else await link(temp, destination);
+      return {
+        localPath: destination,
+        bytes: size,
+        format: result.file_extension,
+      };
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 }

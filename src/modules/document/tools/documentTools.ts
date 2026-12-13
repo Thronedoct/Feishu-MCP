@@ -1,6 +1,6 @@
 import { logTool } from '../../tableTools.js';
 import { z } from 'zod';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { LegacyRegistrar } from '../../legacy.js';
 import { formatErrorMessage } from '../../../utils/error.js';
 import { FeishuApiService } from '../../../services/feishuApiService.js';
 import { Logger } from '../../../utils/logger.js';
@@ -12,9 +12,7 @@ import {
   getDocumentBlocks,
   searchDocuments,
 } from '../toolApi/documentToolApi.js';
-import {
-  errorResponse,
-} from './toolHelpers.js';
+import { errorResponse } from './toolHelpers.js';
 import {
   DocumentIdSchema,
   DocumentIdOrWikiIdSchema,
@@ -34,7 +32,10 @@ import {
 /**
  * 注册飞书文档相关的MCP工具
  */
-export function registerDocumentTools(server: McpServer, feishuService: FeishuApiService): void {
+export function registerDocumentTools(
+  server: LegacyRegistrar,
+  feishuService: FeishuApiService,
+): void {
   server.tool(
     'create_feishu_document',
     'Creates a new Feishu document and returns its information. Supports two modes: (1) Feishu Drive folder mode: use folderToken to create a document in a folder. (2) Wiki space node mode: use wikiContext with spaceId (and optional parentNodeToken) to create a node (document) in a wiki space. IMPORTANT: In wiki spaces, documents are nodes themselves - they can act as parent nodes containing child documents, and can also be edited as regular documents. The created node returns both node_token (node ID, can be used as parentNodeToken for creating child nodes) and obj_token (document ID, can be used for document editing operations like get_feishu_document_blocks, batch_create_feishu_blocks, etc.). Only one mode can be used at a time - provide either folderToken OR wikiContext, not both.',
@@ -45,13 +46,18 @@ export function registerDocumentTools(server: McpServer, feishuService: FeishuAp
     },
     async ({ title, folderToken, wikiContext }) => {
       try {
-        const result = await createDocument({ title, folderToken, wikiContext }, feishuService);
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+        const result = await createDocument(
+          { title, folderToken, wikiContext },
+          feishuService,
+        );
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
       } catch (error) {
         Logger.error(`创建文档失败:`, error);
         return errorResponse(`创建文档失败: ${formatErrorMessage(error)}`);
       }
-    }
+    },
   );
 
   server.tool(
@@ -66,13 +72,8 @@ export function registerDocumentTools(server: McpServer, feishuService: FeishuAp
     },
     async (params) => {
       try {
-        const {
-          markdown,
-          title,
-          folderToken,
-          wikiContext,
-          fileName,
-        } = params as any;
+        const { markdown, title, folderToken, wikiContext, fileName } =
+          params as any;
         const result = await importMarkdownToFeishuDocument(
           {
             markdown,
@@ -87,7 +88,10 @@ export function registerDocumentTools(server: McpServer, feishuService: FeishuAp
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };
       } catch (error) {
-        Logger.error('Failed to import Markdown into a Feishu document:', error);
+        Logger.error(
+          'Failed to import Markdown into a Feishu document:',
+          error,
+        );
         return errorResponse(
           `Failed to import Markdown into a Feishu document: ${formatMarkdownImportError(error)}`,
         );
@@ -104,13 +108,18 @@ export function registerDocumentTools(server: McpServer, feishuService: FeishuAp
     },
     async ({ documentId, documentType }) => {
       try {
-        const docInfo = await getDocumentInfo({ documentId, documentType }, feishuService);
-        return { content: [{ type: 'text', text: JSON.stringify(docInfo, null, 2) }] };
+        const docInfo = await getDocumentInfo(
+          { documentId, documentType },
+          feishuService,
+        );
+        return {
+          content: [{ type: 'text', text: JSON.stringify(docInfo, null, 2) }],
+        };
       } catch (error) {
         Logger.error(`获取飞书文档信息失败:`, error);
         return errorResponse(formatErrorMessage(error, '获取飞书文档信息失败'));
       }
-    }
+    },
   );
 
   server.tool(
@@ -118,21 +127,33 @@ export function registerDocumentTools(server: McpServer, feishuService: FeishuAp
     'Read Docx or Wiki. Use text for bounded reading, attachments for file.token and file.name, raw for editing blocks.',
     {
       documentId: DocumentIdSchema,
-      mode:z.enum(['raw','text','attachments']).optional(),
-      offset:z.number().int().nonnegative().optional(),
-      limit:z.number().int().min(1).max(32000).optional(),
+      mode: z.enum(['raw', 'text', 'attachments']).optional(),
+      offset: z.number().int().nonnegative().optional(),
+      limit: z.number().int().min(1).max(32000).optional(),
     },
     async ({ documentId, ...options }) => {
-      const start=Date.now();
+      const start = Date.now();
       try {
-        const responseText = await getDocumentBlocks(documentId, feishuService, options);
-        logTool('get_feishu_document_blocks','ok',{ms:Date.now()-start,mode:options.mode??'raw',bytes:Buffer.byteLength(responseText)});
+        const responseText = await getDocumentBlocks(
+          documentId,
+          feishuService,
+          options,
+        );
+        logTool('get_feishu_document_blocks', 'ok', {
+          ms: Date.now() - start,
+          mode: options.mode ?? 'raw',
+          bytes: Buffer.byteLength(responseText),
+        });
         return { content: [{ type: 'text', text: responseText }] };
       } catch (error) {
-        logTool('get_feishu_document_blocks','failed',{ms:Date.now()-start});
-        return errorResponse(`获取飞书文档块失败: ${formatErrorMessage(error)}`);
+        logTool('get_feishu_document_blocks', 'failed', {
+          ms: Date.now() - start,
+        });
+        return errorResponse(
+          `获取飞书文档块失败: ${formatErrorMessage(error)}`,
+        );
       }
-    }
+    },
   );
 
   server.tool(
@@ -148,14 +169,18 @@ export function registerDocumentTools(server: McpServer, feishuService: FeishuAp
       try {
         const searchResult = await searchDocuments(
           { searchKey, searchType, offset, pageToken },
-          feishuService
+          feishuService,
         );
-        return { content: [{ type: 'text', text: JSON.stringify(searchResult, null, 2) }] };
+        return {
+          content: [
+            { type: 'text', text: JSON.stringify(searchResult, null, 2) },
+          ],
+        };
       } catch (error) {
         Logger.error(`搜索失败:`, error);
         return errorResponse(`搜索失败: ${formatErrorMessage(error)}`);
       }
-    }
+    },
   );
 }
 

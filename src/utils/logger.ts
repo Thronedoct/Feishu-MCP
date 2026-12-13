@@ -7,7 +7,7 @@ export enum LogLevel {
   LOG = 2,
   WARN = 3,
   ERROR = 4,
-  NONE = 5
+  NONE = 5,
 }
 
 // 导入文件系统模块
@@ -18,7 +18,7 @@ import * as path from 'path';
  * 日志管理器配置接口
  */
 export interface LoggerConfig {
-  enabled: boolean;     // 日志总开关
+  enabled: boolean; // 日志总开关
   minLevel: LogLevel;
   showTimestamp: boolean;
   showLevel: boolean;
@@ -94,15 +94,15 @@ const SENSITIVE_STRING_PATTERNS: string[] = [
  */
 export class Logger {
   private static config: LoggerConfig = {
-    enabled: true,        // 默认开启日志
-    minLevel: LogLevel.INFO,   // 生产默认 INFO 级别
+    enabled: true, // 默认开启日志
+    minLevel: LogLevel.INFO, // 生产默认 INFO 级别
     showTimestamp: true,
     showLevel: true,
     timestampFormat: 'yyyy-MM-dd HH:mm:ss.SSS',
     logToFile: false,
     logFilePath: 'logs/log.txt',
-    maxObjectDepth: 2,         // 限制对象序列化深度
-    maxObjectStringLength: 5000000 // 限制序列化后字符串长度
+    maxObjectDepth: 2, // 限制对象序列化深度
+    maxObjectStringLength: 5000000, // 限制序列化后字符串长度
   };
 
   /** 去重：已输出过的消息指纹 → 过期时间戳(ms) */
@@ -117,7 +117,7 @@ export class Logger {
    * @returns 是否处于 stdio 模式
    */
   private static isStdioMode(): boolean {
-    return process.env.NODE_ENV === "cli" || process.argv.includes("--stdio");
+    return process.env.NODE_ENV === 'cli' || process.argv.includes('--stdio');
   }
 
   /**
@@ -126,7 +126,7 @@ export class Logger {
    */
   public static configure(config: Partial<LoggerConfig>): void {
     this.config = { ...this.config, ...config };
-    
+
     // 确保日志目录存在
     if (this.config.logToFile && this.config.enabled) {
       const logDir = path.dirname(this.config.logFilePath);
@@ -187,7 +187,10 @@ export class Logger {
     if (this.dedupeCache.size > this.DEDUP_MAX_SIZE) {
       const entries = [...this.dedupeCache.entries()];
       entries.sort((a, b) => a[1] - b[1]);
-      const toDelete = entries.slice(0, entries.length - this.DEDUP_MAX_SIZE / 2);
+      const toDelete = entries.slice(
+        0,
+        entries.length - this.DEDUP_MAX_SIZE / 2,
+      );
       for (const [key] of toDelete) {
         this.dedupeCache.delete(key);
       }
@@ -214,11 +217,18 @@ export class Logger {
    * 生成消息指纹用于去重
    */
   private static getFingerprint(args: any[]): string {
-    return args.map(arg => {
-      if (typeof arg === 'string') return arg.slice(0, 200);
-      if (arg instanceof Error) return `${arg.name}:${arg.message.slice(0, 200)}`;
-      try { return JSON.stringify(arg).slice(0, 200); } catch { return String(arg).slice(0, 200); }
-    }).join('|');
+    return args
+      .map((arg) => {
+        if (typeof arg === 'string') return arg.slice(0, 200);
+        if (arg instanceof Error)
+          return `${arg.name}:${arg.message.slice(0, 200)}`;
+        try {
+          return JSON.stringify(arg).slice(0, 200);
+        } catch {
+          return String(arg).slice(0, 200);
+        }
+      })
+      .join('|');
   }
 
   // ─── 去重日志方法 ─────────────────────────────────────
@@ -252,7 +262,9 @@ export class Logger {
    */
   static isSecretKey(key: string): boolean {
     const normalized = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
-    return SENSITIVE_KEY_PATTERNS.some(pattern => normalized.includes(pattern));
+    return SENSITIVE_KEY_PATTERNS.some((pattern) =>
+      normalized.includes(pattern),
+    );
   }
 
   /**
@@ -281,6 +293,9 @@ export class Logger {
    * 处理 JSON 字符串和 key=value/key:value 格式的敏感信息
    */
   private static sanitizeString(value: string): string {
+    value = value
+      .replace(/https?:\/\/[^\s"'<>]+/gi, '[URL]')
+      .replace(/(?:ou_|oc_|cli_)[\w-]+/g, '[ID]');
     // 尝试解析为 JSON 对象进行深度脱敏
     try {
       const parsed = JSON.parse(value);
@@ -292,35 +307,43 @@ export class Logger {
     }
 
     // 构建敏感字段名匹配模式（支持各种命名格式）
-    const keyPattern = SENSITIVE_STRING_PATTERNS
-      .map(p => p.replace(/_/g, '[_\\-.]?'))
-      .join('|');
+    const keyPattern = SENSITIVE_STRING_PATTERNS.map((p) =>
+      p.replace(/_/g, '[_\\-.]?'),
+    ).join('|');
 
     // 匹配带引号的 key: "value" 或 key: 'value' 模式
     const quotedRegex = new RegExp(
       `((?:"|')?(?:${keyPattern})(?:"|')?\\s*[:=]\\s*)(["'])(.*?)\\2`,
-      'gi'
+      'gi',
     );
 
     // 特殊处理：Authorization: Bearer <token> 模式（value 含空格）
-    const bearerRegex = /(\b(?:authorization)\b\s*[:=]\s*)Bearer\s+([^\s,}&\]]+)/gi;
+    const bearerRegex =
+      /(\b(?:authorization)\b\s*[:=]\s*)Bearer\s+([^\s,}&\]]+)/gi;
 
     // 匹配不带引号的 key=value 或 key: value 模式
     // 排除 authorization（已由 bearerRegex 专门处理）
-    const unquotedKeyPattern = SENSITIVE_STRING_PATTERNS
-      .filter(p => p !== 'authorization')
-      .map(p => p.replace(/_/g, '[_\\-.]?'))
+    const unquotedKeyPattern = SENSITIVE_STRING_PATTERNS.filter(
+      (p) => p !== 'authorization',
+    )
+      .map((p) => p.replace(/_/g, '[_\\-.]?'))
       .join('|');
     const unquotedRegex = new RegExp(
       `(\\b(?:${unquotedKeyPattern})\\b\\s*[:=]\\s*)(?!["'])([^,\\s&}\\]]+)`,
-      'gi'
+      'gi',
     );
 
     return value
-      .replace(bearerRegex, (_match, prefix: string, token: string) =>
-        `${prefix}Bearer ${this.maskSecret(token)}`)
-      .replace(quotedRegex, (_match, prefix: string, quote: string, secret: string) =>
-        `${prefix}${quote}${this.maskSecret(secret)}${quote}`)
+      .replace(
+        bearerRegex,
+        (_match, prefix: string, token: string) =>
+          `${prefix}Bearer ${this.maskSecret(token)}`,
+      )
+      .replace(
+        quotedRegex,
+        (_match, prefix: string, quote: string, secret: string) =>
+          `${prefix}${quote}${this.maskSecret(secret)}${quote}`,
+      )
       .replace(unquotedRegex, (_match, prefix: string, secret: string) => {
         // 不脱敏布尔值和纯数字
         if (/^(true|false|\d+)$/i.test(secret)) {
@@ -334,7 +357,10 @@ export class Logger {
    * 递归脱敏任意值
    * 对对象中的敏感字段值、字符串中的敏感模式进行脱敏
    */
-  private static sanitizeLogValue(value: any, seen = new WeakMap<object, any>()): any {
+  private static sanitizeLogValue(
+    value: any,
+    seen = new WeakMap<object, any>(),
+  ): any {
     if (typeof value === 'string') {
       return this.sanitizeString(value);
     }
@@ -363,7 +389,11 @@ export class Logger {
 
     // 跳过非纯对象/数组（如 class 实例）
     const prototype = Object.getPrototypeOf(value);
-    if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) {
+    if (
+      !Array.isArray(value) &&
+      prototype !== Object.prototype &&
+      prototype !== null
+    ) {
       return value;
     }
 
@@ -387,22 +417,25 @@ export class Logger {
    */
   private static formatLogMessage(level: LogLevel, args: any[]): any[] {
     const result: any[] = [];
-    
+
     // 添加时间戳
     if (this.config.showTimestamp) {
       const now = new Date();
-      const timestamp = this.formatDate(now, this.config.timestampFormat || 'yyyy-MM-dd HH:mm:ss.SSS');
+      const timestamp = this.formatDate(
+        now,
+        this.config.timestampFormat || 'yyyy-MM-dd HH:mm:ss.SSS',
+      );
       result.push(`[${timestamp}]`);
     }
-    
+
     // 添加日志级别
     if (this.config.showLevel) {
       const levelStr = LogLevel[level].padEnd(5, ' ');
       result.push(`[${levelStr}]`);
     }
-    
+
     // 添加脱敏后的日志内容
-    return [...result, ...args.map(arg => this.sanitizeLogValue(arg))];
+    return [...result, ...args.map((arg) => this.sanitizeLogValue(arg))];
   }
 
   /**
@@ -438,7 +471,7 @@ export class Logger {
    */
   private static writeToFile(logParts: any[]): void {
     if (!this.config.enabled || !this.config.logToFile) return;
-    
+
     try {
       // 将日志内容转换为字符串
       let logString = '';
@@ -453,7 +486,7 @@ export class Logger {
           logString += part + ' ';
         }
       }
-      
+
       logString += '\n';
       fs.appendFileSync(this.config.logFilePath, logString);
     } catch (error) {
@@ -470,29 +503,43 @@ export class Logger {
    */
   private static safeStringify(obj: any): string {
     const seen = new Set();
-    
-    const stringified = JSON.stringify(obj, (key, value) => {
-      if (typeof value === 'object' && value !== null) {
-        if (seen.has(value)) {
-          return '[Circular]';
+
+    const stringified = JSON.stringify(
+      obj,
+      (key, value) => {
+        if (typeof value === 'object' && value !== null) {
+          if (seen.has(value)) {
+            return '[Circular]';
+          }
+          seen.add(value);
         }
-        seen.add(value);
-      }
-      
-      // 跳过大型内部对象
-      if (key === 'request' || key === 'socket' || key === 'agent' || 
-          key === '_events' || key === '_eventsCount' || key === '_maxListeners' ||
-          key === 'rawHeaders' || key === 'rawTrailers') {
-        return '[Object]';
-      }
-      
-      return value;
-    }, 2);
-    
+
+        // 跳过大型内部对象
+        if (
+          key === 'request' ||
+          key === 'socket' ||
+          key === 'agent' ||
+          key === '_events' ||
+          key === '_eventsCount' ||
+          key === '_maxListeners' ||
+          key === 'rawHeaders' ||
+          key === 'rawTrailers'
+        ) {
+          return '[Object]';
+        }
+
+        return value;
+      },
+      2,
+    );
+
     if (stringified && stringified.length > this.config.maxObjectStringLength) {
-      return stringified.substring(0, this.config.maxObjectStringLength) + '... [截断]';
+      return (
+        stringified.substring(0, this.config.maxObjectStringLength) +
+        '... [截断]'
+      );
     }
-    
+
     return stringified;
   }
 

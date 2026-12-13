@@ -30,22 +30,34 @@ export class FeishuBlockService extends FeishuBaseApiService {
   public async updateBlockTextContent(
     documentId: string,
     blockId: string,
-    textElements: Array<{ text?: string; equation?: string; style?: any }>
+    textElements: Array<{ text?: string; equation?: string; style?: any }>,
   ): Promise<any> {
     try {
       const docId = ParamUtils.processDocumentId(documentId);
       const endpoint = `/docx/v1/documents/${docId}/blocks/${blockId}?document_revision_id=-1`;
       Logger.debug(`准备请求API端点: ${endpoint}`);
 
-      const elements = textElements.map(item => {
+      const elements = textElements.map((item) => {
         if (item.equation !== undefined) {
-          return { equation: { content: item.equation, text_element_style: BlockFactory.applyDefaultTextStyle(item.style) } };
+          return {
+            equation: {
+              content: item.equation,
+              text_element_style: BlockFactory.applyDefaultTextStyle(
+                item.style,
+              ),
+            },
+          };
         }
-        return { text_run: { content: item.text || '', text_element_style: BlockFactory.applyDefaultTextStyle(item.style) } };
+        return {
+          text_run: {
+            content: item.text || '',
+            text_element_style: BlockFactory.applyDefaultTextStyle(item.style),
+          },
+        };
       });
 
       const data = { update_text_elements: { elements } };
-      Logger.debug(`请求数据: ${JSON.stringify(data, null, 2)}`);
+
       return await this.patch(endpoint, data);
     } catch (error) {
       this.handleApiError(error, '更新块文本内容失败');
@@ -61,7 +73,10 @@ export class FeishuBlockService extends FeishuBaseApiService {
    */
   public async batchUpdateBlocksTextContent(
     documentId: string,
-    updates: Array<{ blockId: string; textElements: Array<{ text?: string; equation?: string; style?: any }> }>
+    updates: Array<{
+      blockId: string;
+      textElements: Array<{ text?: string; equation?: string; style?: any }>;
+    }>,
   ): Promise<any> {
     const docId = ParamUtils.processDocumentId(documentId);
     const endpoint = `/docx/v1/documents/${docId}/blocks/batch_update?document_revision_id=-1`;
@@ -69,15 +84,28 @@ export class FeishuBlockService extends FeishuBaseApiService {
     const requests = updates.map(({ blockId, textElements }) => ({
       block_id: blockId,
       update_text_elements: {
-        elements: textElements.map(item =>
+        elements: textElements.map((item) =>
           item.equation !== undefined
-            ? { equation: { content: item.equation, text_element_style: BlockFactory.applyDefaultTextStyle(item.style) } }
-            : { text_run: { content: item.text || '', text_element_style: BlockFactory.applyDefaultTextStyle(item.style) } }
+            ? {
+                equation: {
+                  content: item.equation,
+                  text_element_style: BlockFactory.applyDefaultTextStyle(
+                    item.style,
+                  ),
+                },
+              }
+            : {
+                text_run: {
+                  content: item.text || '',
+                  text_element_style: BlockFactory.applyDefaultTextStyle(
+                    item.style,
+                  ),
+                },
+              },
         ),
       },
     }));
 
-    Logger.debug(`批量更新块文本请求数据: ${JSON.stringify({ requests }, null, 2)}`);
     return await this.patch(endpoint, { requests });
   }
 
@@ -89,13 +117,18 @@ export class FeishuBlockService extends FeishuBaseApiService {
    * @param index 插入位置的索引，0 表示插入到第一个子节点，默认 0
    * @returns 创建结果，包含新块的 block_id、block_type 等信息
    */
-  private async createDocumentBlock(documentId: string, parentBlockId: string, blockContent: any, index: number = 0): Promise<any> {
+  private async createDocumentBlock(
+    documentId: string,
+    parentBlockId: string,
+    blockContent: any,
+    index: number = 0,
+  ): Promise<any> {
     try {
       const normalizedDocId = ParamUtils.processDocumentId(documentId);
       const endpoint = `/docx/v1/documents/${normalizedDocId}/blocks/${parentBlockId}/children?document_revision_id=-1`;
       Logger.debug(`准备请求API端点: ${endpoint}`);
       const payload = { children: [blockContent], index };
-      Logger.debug(`请求数据: ${JSON.stringify(payload, null, 2)}`);
+
       return await this.post(endpoint, payload);
     } catch (error) {
       this.handleApiError(error, '创建文档块失败');
@@ -111,13 +144,18 @@ export class FeishuBlockService extends FeishuBaseApiService {
    * @param index 起始插入位置的索引，默认 0
    * @returns 创建结果，包含各新块的 block_id 等信息
    */
-  public async createDocumentBlocks(documentId: string, parentBlockId: string, blockContents: any[], index: number = 0): Promise<any> {
+  public async createDocumentBlocks(
+    documentId: string,
+    parentBlockId: string,
+    blockContents: any[],
+    index: number = 0,
+  ): Promise<any> {
     try {
       const normalizedDocId = ParamUtils.processDocumentId(documentId);
       const endpoint = `/docx/v1/documents/${normalizedDocId}/blocks/${parentBlockId}/children?document_revision_id=-1`;
       Logger.debug(`准备请求API端点: ${endpoint}`);
       const payload = { children: blockContents, index };
-      Logger.debug(`请求数据: ${JSON.stringify(payload, null, 2)}`);
+
       return await this.post(endpoint, payload);
     } catch (error) {
       this.handleApiError(error, '批量创建文档块失败');
@@ -150,37 +188,55 @@ export class FeishuBlockService extends FeishuBaseApiService {
         content: any;
       }>;
     },
-    index: number = 0
+    index: number = 0,
   ): Promise<any> {
     const normalizedDocId = ParamUtils.processDocumentId(documentId);
     const endpoint = `/docx/v1/documents/${normalizedDocId}/blocks/${parentBlockId}/descendant?document_revision_id=-1`;
 
     const processedTableConfig = {
       ...tableConfig,
-      cells: tableConfig.cells?.map(cell => ({
+      cells: tableConfig.cells?.map((cell) => ({
         ...cell,
-        content: this.blockFactory.createBlockContentFromOptions(cell.content.blockType, cell.content.options)
-      }))
+        content: this.blockFactory.createBlockContentFromOptions(
+          cell.content.blockType,
+          cell.content.options,
+        ),
+      })),
     };
 
-    const tableStructure = this.blockFactory.createTableBlock(processedTableConfig);
-    const payload = { children_id: tableStructure.children_id, descendants: tableStructure.descendants, index };
+    const tableStructure =
+      this.blockFactory.createTableBlock(processedTableConfig);
+    const payload = {
+      children_id: tableStructure.children_id,
+      descendants: tableStructure.descendants,
+      index,
+    };
 
-    Logger.info(`请求创建表格块: ${tableConfig.rowSize}x${tableConfig.columnSize}，单元格数量: ${tableConfig.cells?.length || 0}`);
+    Logger.info(
+      `请求创建表格块: ${tableConfig.rowSize}x${tableConfig.columnSize}，单元格数量: ${tableConfig.cells?.length || 0}`,
+    );
     const response = await this.post(endpoint, payload);
 
-    const imageTokens = await this.extractImageTokensFromTable(response, tableStructure.imageBlocks);
+    const imageTokens = await this.extractImageTokensFromTable(
+      response,
+      tableStructure.imageBlocks,
+    );
     return { ...response, imageTokens };
   }
 
   private async extractImageTokensFromTable(
     tableResponse: any,
-    cells?: Array<{ coordinate: { row: number; column: number }; localBlockId: string }>
+    cells?: Array<{
+      coordinate: { row: number; column: number };
+      localBlockId: string;
+    }>,
   ): Promise<Array<{ row: number; column: number; blockId: string }>> {
     try {
-      const imageTokens: Array<{ row: number; column: number; blockId: string }> = [];
-
-      Logger.info(`tableResponse: ${JSON.stringify(tableResponse)}`);
+      const imageTokens: Array<{
+        row: number;
+        column: number;
+        blockId: string;
+      }> = [];
 
       if (!cells || cells.length === 0) {
         Logger.info('表格中没有图片单元格，跳过图片块信息提取');
@@ -199,11 +255,17 @@ export class FeishuBlockService extends FeishuBaseApiService {
         const { coordinate, localBlockId } = cell;
         const blockId = blockIdMap.get(localBlockId);
         if (!blockId) {
-          Logger.warn(`未找到 localBlockId ${localBlockId} 对应的 block_id`);
+          Logger.warn(`未找到 localBlockId 对应的 block_id`);
           continue;
         }
-        imageTokens.push({ row: coordinate.row, column: coordinate.column, blockId });
-        Logger.info(`提取到图片块信息: 位置(${coordinate.row}, ${coordinate.column})，blockId: ${blockId}`);
+        imageTokens.push({
+          row: coordinate.row,
+          column: coordinate.column,
+          blockId,
+        });
+        Logger.info(
+          `提取到图片块信息: 位置(${coordinate.row}, ${coordinate.column})`,
+        );
       }
 
       Logger.info(`成功提取 ${imageTokens.length} 个图片块信息`);
@@ -226,18 +288,23 @@ export class FeishuBlockService extends FeishuBaseApiService {
     documentId: string,
     parentBlockId: string,
     startIndex: number,
-    endIndex: number
+    endIndex: number,
   ): Promise<any> {
     try {
       const normalizedDocId = ParamUtils.processDocumentId(documentId);
       const endpoint = `/docx/v1/documents/${normalizedDocId}/blocks/${parentBlockId}/children/batch_delete`;
 
       if (startIndex < 0 || endIndex <= startIndex) {
-        throw new Error('无效的索引范围：起始索引必须大于等于0，结束索引必须大于起始索引');
+        throw new Error(
+          '无效的索引范围：起始索引必须大于等于0，结束索引必须大于起始索引',
+        );
       }
 
-      Logger.info(`开始删除文档块，文档ID: ${normalizedDocId}，父块ID: ${parentBlockId}，索引范围: ${startIndex}-${endIndex}`);
-      const response = await this.delete(endpoint, { start_index: startIndex, end_index: endIndex });
+      Logger.info(`开始删除文档块，索引范围: ${startIndex}-${endIndex}`);
+      const response = await this.delete(endpoint, {
+        start_index: startIndex,
+        end_index: endIndex,
+      });
       Logger.info('文档块删除成功');
       return response;
     } catch (error) {
@@ -272,7 +339,10 @@ export class FeishuBlockService extends FeishuBaseApiService {
    * @param extra 额外参数，部分场景需要传递（如加密图片），默认为空字符串
    * @returns 图片的二进制 Buffer 数据
    */
-  public async getImageResource(mediaId: string, extra: string = ''): Promise<Buffer> {
+  public async getImageResource(
+    mediaId: string,
+    extra: string = '',
+  ): Promise<Buffer> {
     try {
       Logger.info('[document] fetching image');
 
@@ -282,7 +352,14 @@ export class FeishuBlockService extends FeishuBaseApiService {
       const params: any = {};
       if (extra) params.extra = extra;
 
-      const response = await this.request<ArrayBuffer>(endpoint, 'GET', params, true, {}, 'arraybuffer');
+      const response = await this.request<ArrayBuffer>(
+        endpoint,
+        'GET',
+        params,
+        true,
+        {},
+        'arraybuffer',
+      );
       const imageBuffer = Buffer.from(response);
       Logger.info(`图片资源获取成功，大小: ${imageBuffer.length} 字节`);
       return imageBuffer;
@@ -299,7 +376,11 @@ export class FeishuBlockService extends FeishuBaseApiService {
    * @param parentBlockId 关联的图片块 ID（parent_node），用于告知飞书该素材归属的块
    * @returns 上传结果，包含 file_token 字段，用于后续 setImageBlockContent 调用
    */
-  public async uploadImageMedia(imageBase64: string, fileName: string, parentBlockId: string): Promise<any> {
+  public async uploadImageMedia(
+    imageBase64: string,
+    fileName: string,
+    parentBlockId: string,
+  ): Promise<any> {
     try {
       const endpoint = '/drive/v1/medias/upload_all';
       const imageBuffer = Buffer.from(imageBase64, 'base64');
@@ -317,7 +398,7 @@ export class FeishuBlockService extends FeishuBaseApiService {
         }
       }
 
-      Logger.info(`开始上传图片素材，文件名: ${fileName}，大小: ${imageSize} 字节，关联块ID: ${parentBlockId}`);
+      Logger.info(`开始上传图片素材，大小: ${imageSize} 字节`);
 
       if (imageSize > 20 * 1024 * 1024) {
         Logger.warn(`图片文件过大: ${imageSize} 字节，建议小于20MB`);
@@ -328,7 +409,7 @@ export class FeishuBlockService extends FeishuBaseApiService {
         formData.append('file', imageBuffer, {
           filename: fileName,
           contentType: this.getMimeTypeFromFileName(fileName),
-          knownLength: imageSize
+          knownLength: imageSize,
         });
         formData.append('file_name', fileName);
         formData.append('parent_type', 'docx_image');
@@ -338,7 +419,7 @@ export class FeishuBlockService extends FeishuBaseApiService {
       };
 
       const response = await this.post(endpoint, buildFormData);
-      Logger.info(`图片素材上传成功，file_token: ${response.file_token}`);
+      Logger.info(`图片素材上传成功`);
       return response;
     } catch (error) {
       this.handleApiError(error, '上传图片素材失败');
@@ -352,13 +433,17 @@ export class FeishuBlockService extends FeishuBaseApiService {
    * @param fileToken 图片素材的 file_token（由 uploadImageMedia 返回）
    * @returns 更新结果，包含 document_revision_id 等字段
    */
-  public async setImageBlockContent(documentId: string, imageBlockId: string, fileToken: string): Promise<any> {
+  public async setImageBlockContent(
+    documentId: string,
+    imageBlockId: string,
+    fileToken: string,
+  ): Promise<any> {
     try {
       const normalizedDocId = ParamUtils.processDocumentId(documentId);
       const endpoint = `/docx/v1/documents/${normalizedDocId}/blocks/${imageBlockId}`;
       const payload = { replace_image: { token: fileToken } };
 
-      Logger.info(`开始设置图片块内容，文档ID: ${normalizedDocId}，块ID: ${imageBlockId}，file_token: ${fileToken}`);
+      Logger.info(`开始设置图片块内容`);
       const response = await this.patch(endpoint, payload);
       Logger.info('图片块内容设置成功');
       return response;
@@ -384,38 +469,60 @@ export class FeishuBlockService extends FeishuBaseApiService {
     documentId: string,
     parentBlockId: string,
     imagePathOrUrl: string,
-    options: { fileName?: string; width?: number; height?: number; index?: number } = {}
+    options: {
+      fileName?: string;
+      width?: number;
+      height?: number;
+      index?: number;
+    } = {},
   ): Promise<any> {
     try {
       const { fileName: providedFileName, width, height, index = 0 } = options;
 
-      Logger.info(`开始创建图片块，文档ID: ${documentId}，父块ID: ${parentBlockId}，图片源: ${imagePathOrUrl}，插入位置: ${index}`);
+      Logger.info(`开始创建图片块，插入位置: ${index}`);
 
-      const { base64: imageBase64, fileName: detectedFileName } = await this.getImageBase64FromPathOrUrl(imagePathOrUrl);
+      const { base64: imageBase64, fileName: detectedFileName } =
+        await this.getImageBase64FromPathOrUrl(imagePathOrUrl);
       const finalFileName = providedFileName || detectedFileName;
 
       Logger.info('第1步：创建空图片块');
-      const imageBlockContent = this.blockFactory.createImageBlock({ width, height });
-      const createBlockResult = await this.createDocumentBlock(documentId, parentBlockId, imageBlockContent, index);
+      const imageBlockContent = this.blockFactory.createImageBlock({
+        width,
+        height,
+      });
+      const createBlockResult = await this.createDocumentBlock(
+        documentId,
+        parentBlockId,
+        imageBlockContent,
+        index,
+      );
 
       if (!createBlockResult?.children?.[0]?.block_id) {
         throw new Error('创建空图片块失败：无法获取块ID');
       }
 
       const imageBlockId = createBlockResult.children[0].block_id;
-      Logger.info(`空图片块创建成功，块ID: ${imageBlockId}`);
+      Logger.info(`空图片块创建成功`);
 
       Logger.info('第2步：上传图片素材');
-      const uploadResult = await this.uploadImageMedia(imageBase64, finalFileName, imageBlockId);
+      const uploadResult = await this.uploadImageMedia(
+        imageBase64,
+        finalFileName,
+        imageBlockId,
+      );
 
       if (!uploadResult?.file_token) {
         throw new Error('上传图片素材失败：无法获取file_token');
       }
 
-      Logger.info(`图片素材上传成功，file_token: ${uploadResult.file_token}`);
+      Logger.info(`图片素材上传成功`);
 
       Logger.info('第3步：设置图片块内容');
-      const setContentResult = await this.setImageBlockContent(documentId, imageBlockId, uploadResult.file_token);
+      const setContentResult = await this.setImageBlockContent(
+        documentId,
+        imageBlockId,
+        uploadResult.file_token,
+      );
 
       Logger.info('图片块创建完成');
       return {
@@ -424,7 +531,9 @@ export class FeishuBlockService extends FeishuBaseApiService {
         fileToken: uploadResult.file_token,
         uploadResult,
         setContentResult,
-        documentRevisionId: setContentResult.document_revision_id || createBlockResult.document_revision_id
+        documentRevisionId:
+          setContentResult.document_revision_id ||
+          createBlockResult.document_revision_id,
       };
     } catch (error) {
       this.handleApiError(error, '创建图片块失败');
@@ -452,32 +561,42 @@ export class FeishuBlockService extends FeishuBaseApiService {
     }
   }
 
-  public async getImageBase64FromPathOrUrl(imagePathOrUrl: string): Promise<{ base64: string; fileName: string }> {
+  public async getImageBase64FromPathOrUrl(
+    imagePathOrUrl: string,
+  ): Promise<{ base64: string; fileName: string }> {
     try {
       let imageBuffer: Buffer;
       let fileName: string;
 
-      if (imagePathOrUrl.startsWith('http://') || imagePathOrUrl.startsWith('https://')) {
-        Logger.info(`从URL获取图片: ${imagePathOrUrl}`);
-        const response = await axios.get(imagePathOrUrl, { responseType: 'arraybuffer', timeout: 30000 });
+      if (
+        imagePathOrUrl.startsWith('http://') ||
+        imagePathOrUrl.startsWith('https://')
+      ) {
+        Logger.info(`从URL获取图片`);
+        const response = await axios.get(imagePathOrUrl, {
+          responseType: 'arraybuffer',
+          timeout: 30000,
+        });
         imageBuffer = Buffer.from(response.data);
         const urlPath = new URL(imagePathOrUrl).pathname;
         fileName = path.basename(urlPath) || `image_${Date.now()}.png`;
-        Logger.info(`从URL成功获取图片，大小: ${imageBuffer.length} 字节，文件名: ${fileName}`);
+        Logger.info(`从URL成功获取图片，大小: ${imageBuffer.length} 字节`);
       } else {
-        Logger.info(`从本地路径读取图片: ${imagePathOrUrl}`);
+        Logger.info(`从本地路径读取图片`);
         if (!fs.existsSync(imagePathOrUrl)) {
           throw new Error(`图片文件不存在: ${imagePathOrUrl}`);
         }
         imageBuffer = fs.readFileSync(imagePathOrUrl);
         fileName = path.basename(imagePathOrUrl);
-        Logger.info(`从本地路径成功读取图片，大小: ${imageBuffer.length} 字节，文件名: ${fileName}`);
+        Logger.info(`从本地路径成功读取图片，大小: ${imageBuffer.length} 字节`);
       }
 
       return { base64: imageBuffer.toString('base64'), fileName };
     } catch (error) {
       Logger.error(`获取图片失败: ${error}`);
-      throw new Error(`获取图片失败: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(
+        `获取图片失败: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 }

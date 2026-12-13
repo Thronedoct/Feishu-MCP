@@ -1,0 +1,33 @@
+{
+  "server": {
+    "type": "string",
+    "description": "飞书 MCP 服务名称",
+    "default": "feishu-docs"
+  },
+  "admin_full": {
+    "type": "bool",
+    "description": "AstrBot 管理员使用全部已启用工具",
+    "default": true
+  },
+  "users": {
+    "type": "list",
+    "description": "用户规则，每项填写 平台实例ID:用户ID=模式，优先于群规则",
+    "default": []
+  },
+  "groups": {
+    "type": "list",
+    "description": "群规则，每项填写 平台实例ID:群ID=模式",
+    "default": []
+  },
+  "default_mode": {
+    "type": "string",
+    "description": "默认权限，full 保留现有访问范围",
+    "default": "full",
+    "options": [
+      "none",
+      "readonly",
+      "readwrite",
+      "full"
+    ]
+  }
+}

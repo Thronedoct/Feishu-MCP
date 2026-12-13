@@ -23,14 +23,21 @@ export interface BatchUpdateBlockTextParams {
 
 export async function batchUpdateBlockText(
   params: BatchUpdateBlockTextParams,
-  api: FeishuApiService
-): Promise<{ updatedCount: number; blockIds: string[]; document_revision_id?: string }> {
+  api: FeishuApiService,
+): Promise<{
+  updatedCount: number;
+  blockIds: string[];
+  document_revision_id?: string;
+}> {
   const parsed = BlockTextUpdatesArraySchema.safeParse(params.updates);
   if (!parsed.success) throw new Error(`参数校验失败: ${parsed.error.message}`);
 
-  Logger.info(`batchUpdateBlockText invoked: documentId=${params.documentId}, count=${parsed.data.length}`);
+  Logger.info(`batchUpdateBlockText invoked: count=${parsed.data.length}`);
 
-  const result = await api.batchUpdateBlocksTextContent(params.documentId, parsed.data);
+  const result = await api.batchUpdateBlocksTextContent(
+    params.documentId,
+    parsed.data,
+  );
   return {
     updatedCount: parsed.data.length,
     blockIds: parsed.data.map((u) => u.blockId),
@@ -47,7 +54,7 @@ export interface BatchCreateBlocksParams {
 
 export async function batchCreateBlocks(
   params: BatchCreateBlocksParams,
-  api: FeishuApiService
+  api: FeishuApiService,
 ): Promise<{
   totalBlocksCreated: number;
   nextIndex: number;
@@ -59,7 +66,7 @@ export async function batchCreateBlocks(
     throw new Error(
       '错误：blocks 参数传入了字符串而不是数组，请直接传入 JSON 数组。\n' +
         '正确：blocks:[{blockType:"text",options:{...}}]\n' +
-        '错误：blocks:"[{blockType:\\"text\\"...}]"'
+        '错误：blocks:"[{blockType:\\"text\\"...}]"',
     );
   }
 
@@ -71,16 +78,21 @@ export async function batchCreateBlocks(
   let createdBlocksCount = 0;
   let currentStartIndex = index;
 
-  Logger.info(`batchCreateBlocks invoked: documentId=${documentId}, blocks=${blocks.length}, batches=${totalBatches}`);
+  Logger.info(
+    `batchCreateBlocks invoked: blocks=${blocks.length}, batches=${totalBatches}`,
+  );
 
   for (let batchNum = 0; batchNum < totalBatches; batchNum++) {
-    const currentBatch = prepared.contents.slice(batchNum * BATCH_SIZE, (batchNum + 1) * BATCH_SIZE);
+    const currentBatch = prepared.contents.slice(
+      batchNum * BATCH_SIZE,
+      (batchNum + 1) * BATCH_SIZE,
+    );
 
     const batchResult = await api.createDocumentBlocks(
       documentId,
       parentBlockId,
       currentBatch,
-      currentStartIndex
+      currentStartIndex,
     );
     results.push(batchResult);
     createdBlocksCount += currentBatch.length;
@@ -108,17 +120,20 @@ export interface DeleteDocumentBlocksParams {
 
 export async function deleteDocumentBlocks(
   params: DeleteDocumentBlocksParams,
-  api: FeishuApiService
-): Promise<{ deletedRange: { startIndex: number; endIndex: number }; document_revision_id?: string }> {
+  api: FeishuApiService,
+): Promise<{
+  deletedRange: { startIndex: number; endIndex: number };
+  document_revision_id?: string;
+}> {
   Logger.info(
-    `deleteDocumentBlocks invoked: documentId=${params.documentId}, range=${params.startIndex}-${params.endIndex}`
+    `deleteDocumentBlocks invoked: range=${params.startIndex}-${params.endIndex}`,
   );
 
   const result = await api.deleteDocumentBlocks(
     params.documentId,
     params.parentBlockId,
     params.startIndex,
-    params.endIndex
+    params.endIndex,
   );
   return {
     deletedRange: { startIndex: params.startIndex, endIndex: params.endIndex },
@@ -129,7 +144,7 @@ export async function deleteDocumentBlocks(
 export async function getImageResource(
   mediaId: string,
   extra: string,
-  api: FeishuApiService
+  api: FeishuApiService,
 ): Promise<Buffer> {
   if (!/^[\w-]+$/.test(mediaId)) throw new Error('Invalid image token.');
 
@@ -143,9 +158,11 @@ export interface UploadAndBindImageParams {
 
 export async function uploadAndBindImageToBlock(
   params: UploadAndBindImageParams,
-  api: FeishuApiService
+  api: FeishuApiService,
 ): Promise<any[]> {
-  Logger.info(`uploadAndBindImageToBlock invoked: documentId=${params.documentId}, count=${params.images.length}`);
+  Logger.info(
+    `uploadAndBindImageToBlock invoked: count=${params.images.length}`,
+  );
 
   const results: any[] = [];
   for (const { blockId, imagePathOrUrl, fileName } of params.images) {
@@ -154,13 +171,18 @@ export async function uploadAndBindImageToBlock(
         await api.getImageBase64FromPathOrUrl(imagePathOrUrl);
       const finalFileName = fileName || detectedFileName;
 
-      const uploadResult = await api.uploadImageMedia(imageBase64, finalFileName, blockId);
-      if (!uploadResult?.file_token) throw new Error('上传图片素材失败：无法获取file_token');
+      const uploadResult = await api.uploadImageMedia(
+        imageBase64,
+        finalFileName,
+        blockId,
+      );
+      if (!uploadResult?.file_token)
+        throw new Error('上传图片素材失败：无法获取file_token');
 
       const setContentResult = await api.setImageBlockContent(
         params.documentId,
         blockId,
-        uploadResult.file_token
+        uploadResult.file_token,
       );
 
       const blockResult = { ...(setContentResult as any)?.block };
@@ -172,7 +194,7 @@ export async function uploadAndBindImageToBlock(
         document_revision_id: setContentResult.document_revision_id,
       });
     } catch (err) {
-      Logger.error(`上传图片并绑定到块失败 blockId=${blockId}:`, err);
+      Logger.error(`上传图片并绑定到块失败 blockId:`, err);
       results.push({ blockId, error: extractFeishuApiError(err).message });
     }
   }
@@ -188,7 +210,7 @@ export interface CreateTableParams {
 
 export async function createTable(
   params: CreateTableParams,
-  api: FeishuApiService
+  api: FeishuApiService,
 ): Promise<{
   document_revision_id?: string;
   tableBlockId?: string;
@@ -197,23 +219,31 @@ export async function createTable(
   imageReminder?: string;
 }> {
   Logger.info(
-    `createTable invoked: documentId=${params.documentId}, size=${params.tableConfig.rowSize}x${params.tableConfig.columnSize}`
+    `createTable invoked: size=${params.tableConfig.rowSize}x${params.tableConfig.columnSize}`,
   );
 
   const result = await api.createTableBlock(
     params.documentId,
     params.parentBlockId,
     params.tableConfig,
-    params.index ?? 0
+    params.index ?? 0,
   );
 
   const relations: Array<{ block_id: string; temporary_block_id: string }> =
     result.block_id_relations ?? [];
-  const cellMap: Array<{ row: number; column: number; cellBlockId: string }> = [];
-  const tableBlockId = relations.find((r: any) => /^table_\d/.test(r.temporary_block_id))?.block_id;
+  const cellMap: Array<{ row: number; column: number; cellBlockId: string }> =
+    [];
+  const tableBlockId = relations.find((r: any) =>
+    /^table_\d/.test(r.temporary_block_id),
+  )?.block_id;
   for (const rel of relations) {
     const m = rel.temporary_block_id.match(/^table_cell(\d+)_(\d+)$/);
-    if (m) cellMap.push({ row: Number(m[1]), column: Number(m[2]), cellBlockId: rel.block_id });
+    if (m)
+      cellMap.push({
+        row: Number(m[1]),
+        column: Number(m[2]),
+        cellBlockId: rel.block_id,
+      });
   }
 
   const response: any = {
@@ -239,9 +269,9 @@ export type GetWhiteboardContentResult =
 
 export async function getWhiteboardContent(
   whiteboardId: string,
-  api: FeishuApiService
+  api: FeishuApiService,
 ): Promise<GetWhiteboardContentResult> {
-  Logger.info(`getWhiteboardContent invoked: whiteboardId=${whiteboardId}`);
+  Logger.info(`getWhiteboardContent invoked: whiteboardId`);
 
   const whiteboardContent = await api.getWhiteboardContent(whiteboardId);
   const nodeCount = whiteboardContent.nodes?.length ?? 0;
@@ -258,18 +288,24 @@ export async function getWhiteboardContent(
 }
 
 export interface FillWhiteboardParams {
-  whiteboards: Array<{ whiteboardId: string; code: string; syntax_type: 'plantuml' | 'mermaid' }>;
+  whiteboards: Array<{
+    whiteboardId: string;
+    code: string;
+    syntax_type: 'plantuml' | 'mermaid';
+  }>;
 }
 
 export async function fillWhiteboardWithPlantuml(
   params: FillWhiteboardParams,
-  api: FeishuApiService
+  api: FeishuApiService,
 ): Promise<{ total: number; success: number; failed: number; results: any[] }> {
   const parsed = WhiteboardFillArraySchema.safeParse(params.whiteboards);
   if (!parsed.success) throw new Error(`参数校验失败: ${parsed.error.message}`);
   if (parsed.data.length === 0) throw new Error('错误：画板数组不能为空');
 
-  Logger.info(`fillWhiteboardWithPlantuml invoked: count=${parsed.data.length}`);
+  Logger.info(
+    `fillWhiteboardWithPlantuml invoked: count=${parsed.data.length}`,
+  );
 
   const results: any[] = [];
   let successCount = 0;
@@ -280,9 +316,18 @@ export async function fillWhiteboardWithPlantuml(
     const syntaxTypeName = syntax_type === 'plantuml' ? 'PlantUML' : 'Mermaid';
 
     try {
-      const result = await api.createDiagramNode(whiteboardId, code, syntaxTypeNumber);
+      const result = await api.createDiagramNode(
+        whiteboardId,
+        code,
+        syntaxTypeNumber,
+      );
       successCount++;
-      results.push({ whiteboardId, syntaxType: syntaxTypeName, status: 'success', nodeId: result.node_id });
+      results.push({
+        whiteboardId,
+        syntaxType: syntaxTypeName,
+        status: 'success',
+        nodeId: result.node_id,
+      });
     } catch (err) {
       failCount++;
       const { message, code: errorCode, logId } = extractFeishuApiError(err);
@@ -295,5 +340,10 @@ export async function fillWhiteboardWithPlantuml(
     }
   }
 
-  return { total: parsed.data.length, success: successCount, failed: failCount, results };
+  return {
+    total: parsed.data.length,
+    success: successCount,
+    failed: failCount,
+    results,
+  };
 }

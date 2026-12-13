@@ -23,7 +23,9 @@ export async function getRootFolderInfo(api: FeishuApiService): Promise<{
     result.root_folder = folderInfo?.data ?? folderInfo;
   } catch (error) {
     Logger.error(`获取飞书根文件夹信息失败:`, error);
-    result.root_folder = { error: formatErrorMessage(error, '获取根文件夹信息失败') };
+    result.root_folder = {
+      error: formatErrorMessage(error, '获取根文件夹信息失败'),
+    };
   }
 
   try {
@@ -39,7 +41,9 @@ export async function getRootFolderInfo(api: FeishuApiService): Promise<{
     result.my_library = libraryData?.space ?? libraryData;
   } catch (error) {
     Logger.error(`获取我的知识库失败:`, error);
-    result.my_library = { error: formatErrorMessage(error, '获取我的知识库失败') };
+    result.my_library = {
+      error: formatErrorMessage(error, '获取我的知识库失败'),
+    };
   }
 
   return result;
@@ -57,7 +61,7 @@ export interface GetFolderFilesParams {
  */
 export async function getFolderFiles(
   params: GetFolderFilesParams,
-  api: FeishuApiService
+  api: FeishuApiService,
 ): Promise<any> {
   const { folderToken, wikiContext } = params;
   const wikiSpaceId = wikiContext?.spaceId?.trim();
@@ -67,16 +71,24 @@ export async function getFolderFiles(
     throw new Error(
       '错误：不能同时提供 folderToken 和 wikiContext 参数，请选择其中一种模式。\n' +
         '- 使用 folderToken 在飞书文档目录中操作\n' +
-        '- 使用 wikiContext 在知识库中操作'
+        '- 使用 wikiContext 在知识库中操作',
     );
   }
   if (!folderToken && !hasWikiMode) {
-    throw new Error('错误：必须提供 folderToken（飞书文档目录模式）或 wikiContext（知识库节点模式）参数之一。');
+    throw new Error(
+      '错误：必须提供 folderToken（飞书文档目录模式）或 wikiContext（知识库节点模式）参数之一。',
+    );
   }
 
   if (folderToken) {
-    Logger.info(`getFolderFiles invoked: folder mode, folderToken=${folderToken}`);
-    return api.getFolderFileList(folderToken, 'EditedTime', 'DESC', params.pageToken, params.pageSize);
+    Logger.info(`getFolderFiles invoked: folder mode`);
+    return api.getFolderFileList(
+      folderToken,
+      'EditedTime',
+      'DESC',
+      params.pageToken,
+      params.pageSize,
+    );
   }
 
   if (!wikiContext || !wikiSpaceId) {
@@ -84,7 +96,7 @@ export async function getFolderFiles(
   }
   const { parentNodeToken } = wikiContext;
 
-  Logger.info(`getFolderFiles invoked: wiki mode, spaceId=${wikiSpaceId}`);
+  Logger.info(`getFolderFiles invoked: wiki mode`);
   const nodeList = await api.getAllWikiSpaceNodes(wikiSpaceId, parentNodeToken);
   return { nodes: nodeList ?? [] };
 }
@@ -97,10 +109,13 @@ export interface CreateFolderParams {
 /**
  * 在指定文件夹下创建子文件夹
  */
-export async function createFolder(params: CreateFolderParams, api: FeishuApiService): Promise<any> {
+export async function createFolder(
+  params: CreateFolderParams,
+  api: FeishuApiService,
+): Promise<any> {
   const { folderToken, folderName } = params;
 
-  Logger.info(`createFolder invoked: folderToken=${folderToken}, folderName=${folderName}`);
+  Logger.info(`createFolder invoked`);
 
   return api.createFolder(folderToken, folderName);
 }

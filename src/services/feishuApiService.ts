@@ -1,3 +1,4 @@
+import { ResourceService } from '../modules/resources/service.js';
 import { AuthService } from './feishuAuthService.js';
 import { BlockFactory } from '../modules/document/services/blockFactory.js';
 import { FeishuDocumentService } from '../modules/document/services/FeishuDocumentService.js';
@@ -57,6 +58,7 @@ export class FeishuApiService {
     private readonly sheetsService: FeishuSheetsService,
     private readonly bitableService: FeishuBitableService,
     private readonly transferService: FeishuTransferService,
+    readonly resources: ResourceService,
   ) {}
 
   /** 组装所有领域服务并返回 FeishuApiService 新实例 */
@@ -84,6 +86,7 @@ export class FeishuApiService {
       new FeishuSheetsService(authService),
       new FeishuBitableService(authService),
       new FeishuTransferService(authService),
+      new ResourceService(authService),
     );
   }
 
@@ -204,7 +207,9 @@ export class FeishuApiService {
     return this.transferService.transferStatus(...args);
   }
 
-  public readAttachment(...args: Parameters<FeishuTransferService['readAttachment']>) {
+  public readAttachment(
+    ...args: Parameters<FeishuTransferService['readAttachment']>
+  ) {
     return this.transferService.readAttachment(...args);
   }
 
@@ -220,7 +225,9 @@ export class FeishuApiService {
     return this.transferService.downloadExport(...args);
   }
 
-  public createSpreadsheet(...args: Parameters<FeishuSheetsService['createSpreadsheet']>) {
+  public createSpreadsheet(
+    ...args: Parameters<FeishuSheetsService['createSpreadsheet']>
+  ) {
     return this.sheetsService.createSpreadsheet(...args);
   }
 
@@ -232,11 +239,15 @@ export class FeishuApiService {
     return this.sheetsService.readCells(...args);
   }
 
-  public writeSheetCells(...args: Parameters<FeishuSheetsService['writeCells']>) {
+  public writeSheetCells(
+    ...args: Parameters<FeishuSheetsService['writeCells']>
+  ) {
     return this.sheetsService.writeCells(...args);
   }
 
-  public appendSheetRows(...args: Parameters<FeishuSheetsService['appendRows']>) {
+  public appendSheetRows(
+    ...args: Parameters<FeishuSheetsService['appendRows']>
+  ) {
     return this.sheetsService.appendRows(...args);
   }
 
@@ -244,39 +255,57 @@ export class FeishuApiService {
     return this.sheetsService.addSheet(...args);
   }
 
-  public createBitable(...args: Parameters<FeishuBitableService['createBase']>) {
+  public createBitable(
+    ...args: Parameters<FeishuBitableService['createBase']>
+  ) {
     return this.bitableService.createBase(...args);
   }
 
-  public listBitableTables(...args: Parameters<FeishuBitableService['listTables']>) {
+  public listBitableTables(
+    ...args: Parameters<FeishuBitableService['listTables']>
+  ) {
     return this.bitableService.listTables(...args);
   }
 
-  public createBitableTable(...args: Parameters<FeishuBitableService['createTable']>) {
+  public createBitableTable(
+    ...args: Parameters<FeishuBitableService['createTable']>
+  ) {
     return this.bitableService.createTable(...args);
   }
 
-  public listBitableFields(...args: Parameters<FeishuBitableService['listFields']>) {
+  public listBitableFields(
+    ...args: Parameters<FeishuBitableService['listFields']>
+  ) {
     return this.bitableService.listFields(...args);
   }
 
-  public searchBitableRecords(...args: Parameters<FeishuBitableService['searchRecords']>) {
+  public searchBitableRecords(
+    ...args: Parameters<FeishuBitableService['searchRecords']>
+  ) {
     return this.bitableService.searchRecords(...args);
   }
 
-  public checkBitableFields(...args: Parameters<FeishuBitableService['checkFields']>) {
+  public checkBitableFields(
+    ...args: Parameters<FeishuBitableService['checkFields']>
+  ) {
     return this.bitableService.checkFields(...args);
   }
 
-  public createBitableRecords(...args: Parameters<FeishuBitableService['createRecords']>) {
+  public createBitableRecords(
+    ...args: Parameters<FeishuBitableService['createRecords']>
+  ) {
     return this.bitableService.createRecords(...args);
   }
 
-  public updateBitableRecords(...args: Parameters<FeishuBitableService['updateRecords']>) {
+  public updateBitableRecords(
+    ...args: Parameters<FeishuBitableService['updateRecords']>
+  ) {
     return this.bitableService.updateRecords(...args);
   }
 
-  public deleteBitableRecords(...args: Parameters<FeishuBitableService['deleteRecords']>) {
+  public deleteBitableRecords(
+    ...args: Parameters<FeishuBitableService['deleteRecords']>
+  ) {
     return this.bitableService.deleteRecords(...args);
   }
 
@@ -340,7 +369,10 @@ export class FeishuApiService {
    * 创建飞书文档
    * @see FeishuDocumentService.createDocument
    */
-  public async createDocument(title: string, folderToken: string): Promise<any> {
+  public async createDocument(
+    title: string,
+    folderToken: string,
+  ): Promise<any> {
     return this.documentService.createDocument(title, folderToken);
   }
 
@@ -358,7 +390,10 @@ export class FeishuApiService {
    * 获取文档信息，支持普通文档和 Wiki 文档
    * @see FeishuDocumentService.getDocumentInfo
    */
-  public async getDocumentInfo(documentId: string, documentType?: 'document' | 'wiki'): Promise<any> {
+  public async getDocumentInfo(
+    documentId: string,
+    documentType?: 'document' | 'wiki',
+  ): Promise<any> {
     return this.documentService.getDocumentInfo(documentId, documentType);
   }
 
@@ -366,7 +401,10 @@ export class FeishuApiService {
    * 获取文档的纯文本内容
    * @see FeishuDocumentService.getDocumentContent
    */
-  public async getDocumentContent(documentId: string, lang: number = 0): Promise<string> {
+  public async getDocumentContent(
+    documentId: string,
+    lang: number = 0,
+  ): Promise<string> {
     return this.documentService.getDocumentContent(documentId, lang);
   }
 
@@ -374,7 +412,10 @@ export class FeishuApiService {
    * 获取文档的所有块结构（自动分页）
    * @see FeishuDocumentService.getDocumentBlocks
    */
-  public async getDocumentBlocks(documentId: string, pageSize: number = 500): Promise<any[]> {
+  public async getDocumentBlocks(
+    documentId: string,
+    pageSize: number = 500,
+  ): Promise<any[]> {
     return this.documentService.getDocumentBlocks(documentId, pageSize);
   }
 
@@ -387,9 +428,13 @@ export class FeishuApiService {
   public async updateBlockTextContent(
     documentId: string,
     blockId: string,
-    textElements: Array<{ text?: string; equation?: string; style?: any }>
+    textElements: Array<{ text?: string; equation?: string; style?: any }>,
   ): Promise<any> {
-    return this.blockService.updateBlockTextContent(documentId, blockId, textElements);
+    return this.blockService.updateBlockTextContent(
+      documentId,
+      blockId,
+      textElements,
+    );
   }
 
   /**
@@ -398,7 +443,10 @@ export class FeishuApiService {
    */
   public async batchUpdateBlocksTextContent(
     documentId: string,
-    updates: Array<{ blockId: string; textElements: Array<{ text?: string; equation?: string; style?: any }> }>
+    updates: Array<{
+      blockId: string;
+      textElements: Array<{ text?: string; equation?: string; style?: any }>;
+    }>,
   ): Promise<any> {
     return this.blockService.batchUpdateBlocksTextContent(documentId, updates);
   }
@@ -407,8 +455,18 @@ export class FeishuApiService {
    * 在指定父块下批量创建多个子块
    * @see FeishuBlockService.createDocumentBlocks
    */
-  public async createDocumentBlocks(documentId: string, parentBlockId: string, blockContents: any[], index: number = 0): Promise<any> {
-    return this.blockService.createDocumentBlocks(documentId, parentBlockId, blockContents, index);
+  public async createDocumentBlocks(
+    documentId: string,
+    parentBlockId: string,
+    blockContents: any[],
+    index: number = 0,
+  ): Promise<any> {
+    return this.blockService.createDocumentBlocks(
+      documentId,
+      parentBlockId,
+      blockContents,
+      index,
+    );
   }
 
   /**
@@ -422,11 +480,19 @@ export class FeishuApiService {
       columnSize: number;
       rowSize: number;
       columnWidth?: number[];
-      cells?: Array<{ coordinate: { row: number; column: number }; content: any }>;
+      cells?: Array<{
+        coordinate: { row: number; column: number };
+        content: any;
+      }>;
     },
-    index: number = 0
+    index: number = 0,
   ): Promise<any> {
-    return this.blockService.createTableBlock(documentId, parentBlockId, tableConfig, index);
+    return this.blockService.createTableBlock(
+      documentId,
+      parentBlockId,
+      tableConfig,
+      index,
+    );
   }
 
   /**
@@ -437,9 +503,14 @@ export class FeishuApiService {
     documentId: string,
     parentBlockId: string,
     startIndex: number,
-    endIndex: number
+    endIndex: number,
   ): Promise<any> {
-    return this.blockService.deleteDocumentBlocks(documentId, parentBlockId, startIndex, endIndex);
+    return this.blockService.deleteDocumentBlocks(
+      documentId,
+      parentBlockId,
+      startIndex,
+      endIndex,
+    );
   }
 
   /**
@@ -472,8 +543,20 @@ export class FeishuApiService {
    * 获取指定文件夹内的文件和子文件夹列表
    * @see FeishuFoldService.getFolderFileList
    */
-  public async getFolderFileList(folderToken: string, orderBy: string = 'EditedTime', direction: string = 'DESC', pageToken?: string, pageSize: number = 200): Promise<any> {
-    return this.foldService.getFolderFileList(folderToken, orderBy, direction, pageToken, pageSize);
+  public async getFolderFileList(
+    folderToken: string,
+    orderBy: string = 'EditedTime',
+    direction: string = 'DESC',
+    pageToken?: string,
+    pageSize: number = 200,
+  ): Promise<any> {
+    return this.foldService.getFolderFileList(
+      folderToken,
+      orderBy,
+      direction,
+      pageToken,
+      pageSize,
+    );
   }
 
   /**
@@ -496,15 +579,26 @@ export class FeishuApiService {
    * 获取指定知识空间下的所有子节点（自动分页）
    * @see FeishuFoldService.getAllWikiSpaceNodes
    */
-  public async getAllWikiSpaceNodes(spaceId: string, parentNodeToken?: string, pageSize: number = 20): Promise<any> {
-    return this.foldService.getAllWikiSpaceNodes(spaceId, parentNodeToken, pageSize);
+  public async getAllWikiSpaceNodes(
+    spaceId: string,
+    parentNodeToken?: string,
+    pageSize: number = 20,
+  ): Promise<any> {
+    return this.foldService.getAllWikiSpaceNodes(
+      spaceId,
+      parentNodeToken,
+      pageSize,
+    );
   }
 
   /**
    * 获取指定知识空间的详细信息
    * @see FeishuFoldService.getWikiSpaceInfo
    */
-  public async getWikiSpaceInfo(spaceId: string, lang: string = 'en'): Promise<any> {
+  public async getWikiSpaceInfo(
+    spaceId: string,
+    lang: string = 'en',
+  ): Promise<any> {
     return this.foldService.getWikiSpaceInfo(spaceId, lang);
   }
 
@@ -512,8 +606,16 @@ export class FeishuApiService {
    * 在知识空间中创建文档节点
    * @see FeishuFoldService.createWikiSpaceNode
    */
-  public async createWikiSpaceNode(spaceId: string, title: string, parentNodeToken?: string): Promise<any> {
-    return this.foldService.createWikiSpaceNode(spaceId, title, parentNodeToken);
+  public async createWikiSpaceNode(
+    spaceId: string,
+    title: string,
+    parentNodeToken?: string,
+  ): Promise<any> {
+    return this.foldService.createWikiSpaceNode(
+      spaceId,
+      title,
+      parentNodeToken,
+    );
   }
 
   /**
@@ -546,7 +648,11 @@ export class FeishuApiService {
    * 搜索飞书文档，支持分页
    * @see FeishuSearchService.searchDocuments
    */
-  public async searchDocuments(searchKey: string, maxSize?: number, offset: number = 0): Promise<any> {
+  public async searchDocuments(
+    searchKey: string,
+    maxSize?: number,
+    offset: number = 0,
+  ): Promise<any> {
     return this.searchService.searchDocuments(searchKey, maxSize, offset);
   }
 
@@ -554,7 +660,11 @@ export class FeishuApiService {
    * 搜索飞书知识库节点，支持分页
    * @see FeishuSearchService.searchWikiNodes
    */
-  public async searchWikiNodes(query: string, maxSize?: number, pageToken?: string): Promise<any> {
+  public async searchWikiNodes(
+    query: string,
+    maxSize?: number,
+    pageToken?: string,
+  ): Promise<any> {
     return this.searchService.searchWikiNodes(query, maxSize, pageToken);
   }
 
@@ -566,7 +676,7 @@ export class FeishuApiService {
     searchKey: string,
     searchType: 'document' | 'wiki' | 'both' = 'both',
     offset?: number,
-    pageToken?: string
+    pageToken?: string,
   ): Promise<any> {
     return this.searchService.search(searchKey, searchType, offset, pageToken);
   }
@@ -577,7 +687,9 @@ export class FeishuApiService {
    * 将本地路径或远程 URL 的图片转换为 Base64 及文件名
    * @see FeishuBlockService.getImageBase64FromPathOrUrl
    */
-  public async getImageBase64FromPathOrUrl(imagePathOrUrl: string): Promise<{ base64: string; fileName: string }> {
+  public async getImageBase64FromPathOrUrl(
+    imagePathOrUrl: string,
+  ): Promise<{ base64: string; fileName: string }> {
     return this.blockService.getImageBase64FromPathOrUrl(imagePathOrUrl);
   }
 
@@ -585,7 +697,10 @@ export class FeishuApiService {
    * 下载飞书图片素材，返回二进制数据
    * @see FeishuBlockService.getImageResource
    */
-  public async getImageResource(mediaId: string, extra: string = ''): Promise<Buffer> {
+  public async getImageResource(
+    mediaId: string,
+    extra: string = '',
+  ): Promise<Buffer> {
     return this.blockService.getImageResource(mediaId, extra);
   }
 
@@ -593,16 +708,32 @@ export class FeishuApiService {
    * 将图片素材上传到飞书云端
    * @see FeishuBlockService.uploadImageMedia
    */
-  public async uploadImageMedia(imageBase64: string, fileName: string, parentBlockId: string): Promise<any> {
-    return this.blockService.uploadImageMedia(imageBase64, fileName, parentBlockId);
+  public async uploadImageMedia(
+    imageBase64: string,
+    fileName: string,
+    parentBlockId: string,
+  ): Promise<any> {
+    return this.blockService.uploadImageMedia(
+      imageBase64,
+      fileName,
+      parentBlockId,
+    );
   }
 
   /**
    * 将已上传的图片素材绑定到指定图片块
    * @see FeishuBlockService.setImageBlockContent
    */
-  public async setImageBlockContent(documentId: string, imageBlockId: string, fileToken: string): Promise<any> {
-    return this.blockService.setImageBlockContent(documentId, imageBlockId, fileToken);
+  public async setImageBlockContent(
+    documentId: string,
+    imageBlockId: string,
+    fileToken: string,
+  ): Promise<any> {
+    return this.blockService.setImageBlockContent(
+      documentId,
+      imageBlockId,
+      fileToken,
+    );
   }
 
   /**
@@ -613,9 +744,19 @@ export class FeishuApiService {
     documentId: string,
     parentBlockId: string,
     imagePathOrUrl: string,
-    options: { fileName?: string; width?: number; height?: number; index?: number } = {}
+    options: {
+      fileName?: string;
+      width?: number;
+      height?: number;
+      index?: number;
+    } = {},
   ): Promise<any> {
-    return this.blockService.createImageBlock(documentId, parentBlockId, imagePathOrUrl, options);
+    return this.blockService.createImageBlock(
+      documentId,
+      parentBlockId,
+      imagePathOrUrl,
+      options,
+    );
   }
 
   // ─── Whiteboard 服务委托 ──────────────────────────────────────────
@@ -640,8 +781,16 @@ export class FeishuApiService {
    * 在画板中创建图表节点（支持 PlantUML / Mermaid）
    * @see FeishuWhiteboardService.createDiagramNode
    */
-  public async createDiagramNode(whiteboardId: string, code: string, syntaxType: number): Promise<any> {
-    return this.whiteboardService.createDiagramNode(whiteboardId, code, syntaxType);
+  public async createDiagramNode(
+    whiteboardId: string,
+    code: string,
+    syntaxType: number,
+  ): Promise<any> {
+    return this.whiteboardService.createDiagramNode(
+      whiteboardId,
+      code,
+      syntaxType,
+    );
   }
 
   // ─── 任务服务委托 ─────────────────────────────────────────────────
@@ -655,37 +804,58 @@ export class FeishuApiService {
   public async createTasksNested(
     rootItems: RootNestedCreateItem[],
     options?: { maxDepth?: number },
-  ): Promise<{ results: CreatedTaskResult[]; errors: { path: string; error: string }[] }> {
+  ): Promise<{
+    results: CreatedTaskResult[];
+    errors: { path: string; error: string }[];
+  }> {
     return this.taskService.createTasksNested(rootItems, options);
   }
 
   /** @see FeishuTaskService.updateTask */
-  public async updateTask(taskGuid: string, params: UpdateTaskParams): Promise<any> {
+  public async updateTask(
+    taskGuid: string,
+    params: UpdateTaskParams,
+  ): Promise<any> {
     return this.taskService.updateTask(taskGuid, params);
   }
 
   /** @see FeishuTaskService.addTaskMembers */
-  public async addTaskMembers(taskGuid: string, members: TaskMember[]): Promise<any> {
+  public async addTaskMembers(
+    taskGuid: string,
+    members: TaskMember[],
+  ): Promise<any> {
     return this.taskService.addTaskMembers(taskGuid, members);
   }
 
   /** @see FeishuTaskService.removeTaskMembers */
-  public async removeTaskMembers(taskGuid: string, members: TaskMemberRemoveItem[]): Promise<any> {
+  public async removeTaskMembers(
+    taskGuid: string,
+    members: TaskMemberRemoveItem[],
+  ): Promise<any> {
     return this.taskService.removeTaskMembers(taskGuid, members);
   }
 
   /** @see FeishuTaskService.addTaskReminder. Task must have due; only one reminder per task. */
-  public async addTaskReminder(taskGuid: string, relativeFireMinute: number): Promise<any> {
+  public async addTaskReminder(
+    taskGuid: string,
+    relativeFireMinute: number,
+  ): Promise<any> {
     return this.taskService.addTaskReminder(taskGuid, relativeFireMinute);
   }
 
   /** @see FeishuTaskService.removeTaskReminders */
-  public async removeTaskReminders(taskGuid: string, reminderIds: string[]): Promise<any> {
+  public async removeTaskReminders(
+    taskGuid: string,
+    reminderIds: string[],
+  ): Promise<any> {
     return this.taskService.removeTaskReminders(taskGuid, reminderIds);
   }
 
   /** @see FeishuTaskService.listTasksTwoPages. Lists "my_tasks" (我负责的), 2 pages (up to 100 items), slimmed fields. Requires user token. */
-  public async listTasks(pageToken?: string, completed?: boolean): Promise<{ items: any[]; page_token?: string; has_more: boolean }> {
+  public async listTasks(
+    pageToken?: string,
+    completed?: boolean,
+  ): Promise<{ items: any[]; page_token?: string; has_more: boolean }> {
     return this.taskService.listTasksTwoPages(pageToken, completed);
   }
 
@@ -695,7 +865,10 @@ export class FeishuApiService {
   }
 
   /** 批量删除任务。逐条调用 deleteTask，返回已删除的 guid 与每项错误。 */
-  public async deleteTasks(taskGuids: string[]): Promise<{ deleted: string[]; errors: { taskGuid: string; error: string }[] }> {
+  public async deleteTasks(taskGuids: string[]): Promise<{
+    deleted: string[];
+    errors: { taskGuid: string; error: string }[];
+  }> {
     const deleted: string[] = [];
     const errors: { taskGuid: string; error: string }[] = [];
     for (const guid of taskGuids) {
