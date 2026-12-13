@@ -4,9 +4,7 @@ import {
   link,
   mkdtemp,
   rm,
-  mkdir,
   readFile,
-  realpath,
   stat,
   rename as replaceFile,
   lstat,
@@ -14,6 +12,7 @@ import {
 import { createWriteStream } from 'node:fs';
 import type { Readable } from 'node:stream';
 import { preview } from './preview.js';
+import { fileRoot, importPath } from './workspace.js';
 import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
 import FormData from 'form-data';
@@ -21,6 +20,8 @@ import { FeishuBaseApiService } from '../../services/feishu/FeishuBaseApiService
 import { resolveTableToken, targetId } from '../../utils/tableReference.js';
 import { formatErrorMessage } from '../../utils/error.js';
 import type { ApiError } from '../../services/baseService.js';
+
+export { fileRoot, importPath } from './workspace.js';
 
 interface DownloadReference {
   fileToken: string;
@@ -59,23 +60,6 @@ function validateFileName(fileName: string) {
     throw new Error('fileName must be a filename without directories.');
 }
 
-export async function fileRoot(): Promise<string> {
-  const root = path.resolve(process.env.FEISHU_FILE_ROOT || 'feishu-files');
-  await mkdir(root, { recursive: true, mode: 0o700 });
-  return realpath(root);
-}
-export async function importPath(localPath: string): Promise<string> {
-  const root = await fileRoot();
-  const resolved = await realpath(path.resolve(root, localPath));
-  const relative = path.relative(root, resolved);
-  if (
-    relative === '..' ||
-    relative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relative)
-  )
-    throw new Error('File must be inside FEISHU_FILE_ROOT.');
-  return resolved;
-}
 export class FeishuTransferService extends FeishuBaseApiService {
   private readonly previews = new TextCache();
   private async openDownload(ref: DownloadReference): Promise<Readable> {
@@ -167,6 +151,9 @@ export class FeishuTransferService extends FeishuBaseApiService {
       text: chars.slice(offset, end).join(''),
       total: chars.length,
       nextOffset: end < chars.length ? end : null,
+      ...(!text.trim() && {
+        next: 'No readable text. Download the original with download_feishu_attachments and inspect it with the host file or vision tools.',
+      }),
     };
   }
 

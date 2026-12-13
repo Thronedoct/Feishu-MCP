@@ -2,9 +2,13 @@
 
 本仓库维护独立的 [Thronedoct 版本](https://github.com/Thronedoct/Feishu-MCP/releases)。使用本仓库的构建或发行包，npm 上的同名包可能具有不同的功能。保留原项目的许可证与致谢。
 
-- [0.4.0 发布说明](CHANGELOG.md)
+- [0.5.0 发布说明](CHANGELOG.md)
 - [按模块生成的工具清单](docs/tools.md)
 - [身份、访问范围、预览和 AstrBot 配置](docs/operations.md)
+
+### 在 AstrBot 里处理文件
+
+本地运行的 AstrBot 可以通过[工作区交接配置](docs/operations.md#astrbot-工作区交接)把原件交给当前会话。模型可根据问题选择文字预览、原生文件工具、表格分析或指定页看图。云端访问仍由飞书 MCP 负责。独立 MCP 和 CLI 默认不启用交接。
 
 ### 从分享链接开始
 

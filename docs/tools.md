@@ -532,7 +532,7 @@ Delete the explicitly selected records from a data table. Requires an explicit u
 
 ### download_feishu_attachments
 
-Save up to 30 Drive/Wiki files or embedded attachments in FEISHU_FILE_ROOT. For Wiki obj_type=file use resourceType=file and obj_token. Pass files OR source with the original Base URL and attachment field. For text use read_feishu_attachment. Does not export online docs.
+Download up to 30 original attachments for host file tools, vision or analysis. Use each returned localPath. For Wiki files pass resourceType=file and obj_token. Pass files OR source with the original Base URL and attachment field. Online docs need export.
 
 可写。参数（* 表示必填）
 
@@ -540,7 +540,7 @@ Save up to 30 Drive/Wiki files or embedded attachments in FEISHU_FILE_ROOT. For 
 
 ### read_feishu_attachment
 
-Extract text from Drive/Wiki files or embedded media (DOCX, PPTX, XLSX, PDF or UTF-8, 20 MiB). Use resourceType=file for Wiki file obj_token. Continue with nextOffset. Legacy Office and OCR require optional local readers.
+Quick text preview only (20 MiB). Use resourceType=file for Wiki file obj_token. Continue with nextOffset. For scans, layout, exact spreadsheet data or editing, download the original and use host tools. Optional local OCR is a fallback.
 
 只读。参数（* 表示必填）
 
@@ -548,7 +548,7 @@ Extract text from Drive/Wiki files or embedded media (DOCX, PPTX, XLSX, PDF or U
 
 ### import_feishu_table_file
 
-Import a local CSV/XLSX/XLS file inside FEISHU_FILE_ROOT as a NEW spreadsheet or Base. Uses native conversion. Returns an asynchronous ticket; query status until job_status=0. Do not repeat an import while it is running.
+Import a CSV/XLSX/XLS from the current file root as a NEW spreadsheet or Base. Uses native conversion. Returns an asynchronous ticket; query status until job_status=0. Do not repeat an import while it is running.
 
 可写。参数（* 表示必填）
 
@@ -572,7 +572,7 @@ Read an import/export job. job_status=0 means success, 1/2 waiting/running, othe
 
 ### download_feishu_table_export
 
-Save a completed export inside FEISHU_FILE_ROOT. fileName has no directories and must match the export extension. Preserve existing files unless overwrite=true is explicitly requested.
+Save a completed export for host tools and return localPath. fileName has no directories and must match the export extension. Preserve existing files unless overwrite=true is explicitly requested.
 
 可写。参数（* 表示必填）
 
@@ -642,7 +642,7 @@ Check the active identity and a specific resource permission without writing. Vi
 
 ### read_feishu_resource
 
-Read a Feishu URL. Sheets use bounded ranges, Base and folders use pageToken, file and docx text use offset. Follow nextCursor or nextOffset.
+Read a Feishu URL. Sheets use bounded ranges, Base and folders use pageToken, file and docx text use offset. Follow nextCursor or nextOffset. File previews are text only. For visuals or editing use download_feishu_attachments and host tools.
 
 只读。参数（* 表示必填）
 

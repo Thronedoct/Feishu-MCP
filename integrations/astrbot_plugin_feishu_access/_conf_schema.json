@@ -1,4 +1,14 @@
 {
+  "transfer_root": {
+    "type": "string",
+    "description": "交接暂存目录，与 MCP 的 FEISHU_FILE_ROOT 一致。相对路径以 AstrBot data 为起点。",
+    "default": "feishu-files"
+  },
+  "pdf_pages": {
+    "type": "bool",
+    "description": "启用工作区 PDF 指定页看图工具，需要 Pillow 和 pypdfium2。",
+    "default": true
+  },
   "server": {
     "type": "string",
     "description": "飞书 MCP 服务名称",

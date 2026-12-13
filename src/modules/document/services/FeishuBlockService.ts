@@ -2,6 +2,7 @@ import axios from 'axios';
 import FormData from 'form-data';
 import fs from 'fs';
 import path from 'path';
+import { bridgeEnabled, importPath } from '../../transfer/workspace.js';
 import { Logger } from '../../../utils/logger.js';
 import { ParamUtils } from '../../../utils/paramUtils.js';
 import { AuthService } from '../../../services/feishuAuthService.js';
@@ -583,10 +584,10 @@ export class FeishuBlockService extends FeishuBaseApiService {
         Logger.info(`从URL成功获取图片，大小: ${imageBuffer.length} 字节`);
       } else {
         Logger.info(`从本地路径读取图片`);
-        if (!fs.existsSync(imagePathOrUrl)) {
-          throw new Error(`图片文件不存在: ${imagePathOrUrl}`);
-        }
-        imageBuffer = fs.readFileSync(imagePathOrUrl);
+        const source = bridgeEnabled()
+          ? await importPath(imagePathOrUrl)
+          : imagePathOrUrl;
+        imageBuffer = await fs.promises.readFile(source);
         fileName = path.basename(imagePathOrUrl);
         Logger.info(`从本地路径成功读取图片，大小: ${imageBuffer.length} 字节`);
       }

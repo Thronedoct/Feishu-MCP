@@ -27,7 +27,7 @@ const downloadInput = {
 export const transferTools = [
   tableTool(
     'download_feishu_attachments',
-    'Save up to 30 Drive/Wiki files or embedded attachments in FEISHU_FILE_ROOT. For Wiki obj_type=file use resourceType=file and obj_token. Pass files OR source with the original Base URL and attachment field. For text use read_feishu_attachment. Does not export online docs.',
+    'Download up to 30 original attachments for host file tools, vision or analysis. Use each returned localPath. For Wiki files pass resourceType=file and obj_token. Pass files OR source with the original Base URL and attachment field. Online docs need export.',
     {
       files: z
         .array(
@@ -157,7 +157,7 @@ export const transferTools = [
   ),
   tableTool(
     'read_feishu_attachment',
-    'Extract text from Drive/Wiki files or embedded media (DOCX, PPTX, XLSX, PDF or UTF-8, 20 MiB). Use resourceType=file for Wiki file obj_token. Continue with nextOffset. Legacy Office and OCR require optional local readers.',
+    'Quick text preview only (20 MiB). Use resourceType=file for Wiki file obj_token. Continue with nextOffset. For scans, layout, exact spreadsheet data or editing, download the original and use host tools. Optional local OCR is a fallback.',
     {
       ...downloadInput,
       version: z
@@ -185,7 +185,7 @@ export const transferTools = [
   ),
   tableTool(
     'import_feishu_table_file',
-    'Import a local CSV/XLSX/XLS file inside FEISHU_FILE_ROOT as a NEW spreadsheet or Base. Uses native conversion. Returns an asynchronous ticket; query status until job_status=0. Do not repeat an import while it is running.',
+    'Import a CSV/XLSX/XLS from the current file root as a NEW spreadsheet or Base. Uses native conversion. Returns an asynchronous ticket; query status until job_status=0. Do not repeat an import while it is running.',
     {
       localPath: z.string().min(1),
       type: kind,
@@ -220,7 +220,7 @@ export const transferTools = [
   ),
   tableTool(
     'download_feishu_table_export',
-    'Save a completed export inside FEISHU_FILE_ROOT. fileName has no directories and must match the export extension. Preserve existing files unless overwrite=true is explicitly requested.',
+    'Save a completed export for host tools and return localPath. fileName has no directories and must match the export extension. Preserve existing files unless overwrite=true is explicitly requested.',
     {
       ticket: z.string().min(1),
       token: z.string().min(1),

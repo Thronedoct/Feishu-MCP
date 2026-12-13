@@ -14,7 +14,7 @@ node dist/index.js --stdio
 
 每个版本用独立目录。AstrBot 中保留 `command=node`，将 `args` 的第一项指向已构建的 `dist/index.js`，再传 `--stdio`。版本间沿用原有 `FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`FEISHU_USER_KEY`、`FEISHU_CACHE_DIR` 和 `FEISHU_FILE_ROOT`。凭证从宿主配置注入。用 `get_feishu_auth_status` 和一个已获授权的样本校验，再切换正式进程。回退时恢复原入口路径和原环境变量，再重载 MCP。切勿并行运行两个会同时刷新同一用户授权的服务。
 
-发行压缩包包含编译产物，需安装生产依赖。独立部署可用 `npm install --ignore-scripts ./feishu-mcp-0.4.0.tgz` 后运行 `node node_modules/feishu-mcp/dist/index.js --stdio`。自行构建时统一从本仓库主分支或对应版本标签取代码。
+发行压缩包包含编译产物，需安装生产依赖。独立部署可用 `npm install --ignore-scripts ./feishu-mcp-0.5.0.tgz` 后运行 `node node_modules/feishu-mcp/dist/index.js --stdio`。自行构建时统一从本仓库主分支或对应版本标签取代码。
 
 ## 身份和权限
 
@@ -45,6 +45,29 @@ node dist/index.js --stdio
 按需将 `integrations/astrbot_plugin_feishu_access` 放入 AstrBot 的 `data/plugins`。插件默认保留原有工具，适用于 AstrBot 4.30 的原生工具调用。使用真实事件的管理员身份、平台实例、用户与群 ID，每次仅过滤当前请求的工具副本。规则顺序为管理员放行、用户、群、默认模式。
 
 例如 `groups` 中加入 `example:groupA=readonly`，`users` 中加入 `example:memberB=none`。支持 `none`、`readonly`、`readwrite` 和 `full`。`readwrite` 对同时包含删除能力的复合工具会整体隐藏。服务名默认 `feishu-docs`。此插件不改变授权身份，对直接访问 MCP 的其他客户端无效。需要强制限制时也应配置服务端权限与资源白名单。
+
+## AstrBot 工作区交接
+
+适用于 AstrBot 4.30.4 原生 Agent、本地计算机环境和同一文件系统上的专用 stdio 服务。独立 MCP、HTTP、CLI 和远程沙箱请保持默认关闭。此功能不会更改飞书授权，也不会放宽 AstrBot 文件权限。
+
+1. 同步更新 MCP 和 `integrations/astrbot_plugin_feishu_access`。在 AstrBot 启用该插件，确认 `server` 与 MCP 配置键一致。用户角色至少要有当前工作区文件访问权限。无需开启整个环境访问或代码执行。
+2. 在对应 MCP 服务的 `env` 中设置 `FEISHU_WORKSPACE_BRIDGE=true`，启用 `transfer` 模块。将 `FEISHU_FILE_ROOT` 设为专用暂存目录的绝对路径，例如 `/AstrBot/data/feishu-files`。插件的 `transfer_root` 默认是 AstrBot 数据目录下的 `feishu-files`。两个进程必须看到相同的绝对路径，暂存目录与工作区须在同一文件系统上。不要把暂存目录放在群成员可读的共享路径里。
+3. 按页看图使用 AstrBot 插件的 `pdf_pages` 开关。需要运行 AstrBot 的 Python 能在隔离模式下导入 Pillow、pypdfium2，也可将这些依赖放在插件的 `readers/python`。插件在独立子进程中渲染页面，不安装系统软件。无需视觉能力时可关闭此开关。
+4. 重载服务和插件，确认普通成员的工具列表里有 `astrbot_file_read_tool`。调用下载工具，检查返回的 `localPath` 是否位于该会话工作区。模型无需填写交接标识。若提示缺少 `workspaceTransfer`，应检查插件版本、启用范围及服务名称。回退时先移除环境开关，再还原服务及插件。已交付的文件保留在工作区。
+
+### 如何选择读取方式
+
+| 目标 | 可用操作 |
+| --- | --- |
+| 快速了解内容 | `read_feishu_attachment` 或 `read_feishu_resource` 预览文字。预览不保留排版。 |
+| 分析原始数据或修改文件 | `download_feishu_attachments` 下载原件，用返回的 `localPath` 调用 AstrBot 文件工具或当前允许的分析工具。在线电子表格优先用飞书原生范围读取、写入或导出。 |
+| 查看扫描页或图表 | 对下载的 PDF 调用 `view_workspace_pdf_pages`，例如 `{"path":"<localPath>","pages":[2,5]}`。一次 1 至 3 页，从第 1 页起，返回总页数和所选图片，最长边 1800 像素。单份 PDF 上限 50 MiB，渲染超时 25 秒。视觉模型能收到这些页面，可能产生图片用量。工具本身不向群聊发图。 |
+| 文字模型读取扫描件 | 可按需用原飞书资源标识调用文字预览并传 `ocr=true`。仅在本地 OCR 启用时可用。 |
+| 导入或上传 | `import_feishu_table_file` 和 `upload_and_bind_image_to_block` 的本地文件限当前工作区，单文件上限 20 MiB。传入相对路径或该工作区内的绝对路径。 |
+
+插件用真实调用上下文选择工作区，每次传输创建独立暂存目录。下载或导出完成后整批移动到新的 `feishu-…` 子目录，不覆盖旧批次。部分失败时只交付成功文件，保留原始失败信息。取消和失败会清理本次暂存。用户下载的文件跟随工作区保留。
+
+隔离单位是 AstrBot 工作区。同一群聊共用会话或手动共享项目工作区时，成员可能看到同一批文件。工作区隔离只约束本地文件。共用的飞书用户授权仍允许具有调用权限的成员重新请求该账号可见的云端内容。按需配置用户、群和资源限制。不要为解决路径问题开放整个环境。
 
 ## 运维注意事项
 

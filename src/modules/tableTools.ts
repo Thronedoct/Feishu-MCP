@@ -8,6 +8,7 @@ import { formatErrorMessage } from '../utils/error.js';
 import { Logger } from '../utils/logger.js';
 import { resolveTargets } from './targets.js';
 import { randomUUID } from 'node:crypto';
+import { transferSchema, withTransfer } from './transfer/workspace.js';
 
 export function logTool(
   name: string,
@@ -90,15 +91,16 @@ export interface TableTool {
 }
 
 export function inputSchema(tool: TableTool) {
+  const schema = transferSchema(tool.name, tool.schema);
   return !tool.readOnly && process.env.FEISHU_CONFIRM_DESTRUCTIVE === 'true'
-    ? tool.schema.extend({
+    ? schema.extend({
         confirmation: z
           .string()
           .uuid()
           .optional()
           .describe('Single-use confirmation returned by the preview.'),
       })
-    : tool.schema;
+    : schema;
 }
 
 export async function invokeTool(
@@ -106,9 +108,12 @@ export async function invokeTool(
   api: FeishuApiService,
   params: unknown,
 ) {
-  const { confirmation, ...input } = inputSchema(tool).parse(params);
+  const { confirmation, workspaceTransfer, ...input } =
+    inputSchema(tool).parse(params);
   const preview = checkPolicy(tool.name, tool.readOnly, input, confirmation);
-  return preview ?? tool.execute(input, api);
+  return (
+    preview ?? withTransfer(workspaceTransfer, () => tool.execute(input, api))
+  );
 }
 
 /** Share validation and error reporting between MCP and CLI entry points. */

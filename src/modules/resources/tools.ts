@@ -398,11 +398,16 @@ export const resourceTools = [
   ),
   tableTool(
     'read_feishu_resource',
-    'Read a Feishu URL. Sheets use bounded ranges, Base and folders use pageToken, file and docx text use offset. Follow nextCursor or nextOffset.',
+    'Read a Feishu URL. Sheets use bounded ranges, Base and folders use pageToken, file and docx text use offset. Follow nextCursor or nextOffset. File previews are text only. For visuals or editing use download_feishu_attachments and host tools.',
     {
       ...options,
       mode,
-      ocr: z.boolean().default(false),
+      ocr: z
+        .boolean()
+        .default(false)
+        .describe(
+          'Optional local fallback for scanned PDFs, only when requested.',
+        ),
       fresh: z.boolean().default(false),
       version: z.string().optional(),
       offset: z.number().int().nonnegative().default(0),
