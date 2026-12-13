@@ -1,3 +1,5 @@
+import { CursorGuard, PAGE_LIMIT } from '../../core/pagination.js';
+import { confirmRecords } from './records.js';
 import { createHash } from 'node:crypto';
 import { UserContextManager } from '../../utils/auth/index.js';
 import { Config } from '../../utils/config.js';
@@ -129,32 +131,23 @@ export class FeishuBitableService extends FeishuBaseApiService {
     const token = await this.token(base);
     targetId(base, 'table', tableId);
     base = token;
-    const seen = new Set<string>();
-    const existing: ExistingRecord[] = [];
-    let pageToken: string | undefined;
-    do {
-      const page = (await this.searchRecords(base, tableId, {
-        pageSize: 100,
-        pageToken,
-        automaticFields: false,
-      })) as {
-        items: { record_id: string; fields: RecordFields }[];
-        has_more: boolean;
-        page_token?: string;
-      };
-      existing.push(
-        ...(page.items ?? []).map((record) => ({
-          id: record.record_id,
-          fields: record.fields,
-        })),
+    const page = await collectPages(
+      async (pageToken) =>
+        (await this.searchRecords(base, tableId, {
+          pageSize: 100,
+          pageToken,
+          automaticFields: false,
+        })) as Page,
+      undefined,
+      PAGE_LIMIT,
+    );
+    if (!page.complete)
+      throw new Error(
+        'Incomplete record scan or table changed. No changes were written.',
       );
-      if (page.has_more && (!page.page_token || seen.has(page.page_token)))
-        throw new Error(
-          'Incomplete record pagination; no changes were written.',
-        );
-      if (page.page_token) seen.add(page.page_token);
-      pageToken = page.has_more ? page.page_token : undefined;
-    } while (pageToken);
+    const existing: ExistingRecord[] = page.items.map(
+      ({ record_id, fields }) => ({ id: record_id, fields }),
+    );
     const plan = planUpsert(existing, records, keyField, { base, tableId });
     if (!apply) return { applied: false, ...plan };
     requirePreview(plan.previewToken, previewToken);
@@ -166,13 +159,16 @@ export class FeishuBitableService extends FeishuBaseApiService {
         const batch = plan.updates
           .slice(i, i + 500)
           .map(({ record_id, fields }) => ({ record_id, fields }));
-        await this.updateRecords(base, tableId, batch);
-        completed.updated += batch.length;
+        const result = await this.updateRecords(base, tableId, batch);
+        completed.updated += confirmRecords(
+          result,
+          batch.map((row) => row.record_id),
+        );
       }
       for (let i = 0; i < plan.creates.length; i += 500) {
         const batch = plan.creates.slice(i, i + 500);
-        await this.createRecords(base, tableId, batch);
-        completed.created += batch.length;
+        const result = await this.createRecords(base, tableId, batch);
+        completed.created += confirmRecords(result, batch.length);
       }
     } catch (error) {
       throw new Error(
@@ -260,16 +256,12 @@ export class FeishuBitableService extends FeishuBaseApiService {
 
   async checkFields(base: string, tableId: string, rows: RecordFields[]) {
     const schema = new Map<string, Field>();
-    const seen = new Set<string>();
+    const guard = new CursorGuard();
     let cursor: string | undefined;
     do {
       const page = await this.listFields(base, tableId, 100, cursor, true);
       for (const field of page.items) schema.set(field.field_name, field);
-      if (!page.has_more) break;
-      if (!page.page_token || seen.has(page.page_token))
-        throw new Error('Incomplete field metadata. No changes were written.');
-      cursor = page.page_token;
-      seen.add(cursor);
+      cursor = guard.next(page.has_more, page.page_token);
     } while (cursor);
     for (const row of rows)
       for (const [name, v] of Object.entries(row)) {

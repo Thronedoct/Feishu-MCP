@@ -1,9 +1,14 @@
-import axios, { AxiosError, AxiosRequestConfig } from 'axios';
+import { sendRequest } from '../core/client/transport.js';
+import { AxiosError, AxiosRequestConfig } from 'axios';
 import { Readable } from 'node:stream';
 import { json as readJson } from 'node:stream/consumers';
 import FormData from 'form-data';
 import { Logger } from '../utils/logger.js';
-import { formatErrorMessage, AuthRequiredError, ScopeInsufficientError } from '../utils/error.js';
+import {
+  formatErrorMessage,
+  AuthRequiredError,
+  ScopeInsufficientError,
+} from '../utils/error.js';
 import { Config } from '../utils/config.js';
 import {
   TokenCacheManager,
@@ -46,7 +51,6 @@ type RequestDataFactory = () => any;
  * 提供通用的HTTP请求处理和认证功能
  */
 export abstract class BaseApiService {
-
   /**
    * 获取API基础URL
    * @returns API基础URL
@@ -65,7 +69,7 @@ export abstract class BaseApiService {
    * @returns 如果是 stdio 模式返回 true
    */
   private isStdioMode(): boolean {
-    return process.env.NODE_ENV === "cli" || process.argv.includes("--stdio");
+    return process.env.NODE_ENV === 'cli' || process.argv.includes('--stdio');
   }
 
   /**
@@ -75,13 +79,21 @@ export abstract class BaseApiService {
    * @throws 标准化的API错误
    */
   protected handleApiError(error: any, message: string): never {
-    Logger.error('[API] request failed', { status: error?.response?.status ?? error?.status, code: error?.response?.data?.code ?? error?.apiError?.code });
-    
+    Logger.error('[API] request failed', {
+      status: error?.response?.status ?? error?.status,
+      code: error?.response?.data?.code ?? error?.apiError?.code,
+    });
+
     // 如果已经是格式化的API错误，直接重新抛出
-    if (error && typeof error === 'object' && 'status' in error && 'err' in error) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'status' in error &&
+      'err' in error
+    ) {
       throw error;
     }
-    
+
     // 处理Axios错误
     if (error instanceof AxiosError && error.response) {
       const responseData = error.response.data;
@@ -89,27 +101,30 @@ export abstract class BaseApiService {
         status: error.response.status,
         err: formatErrorMessage(error, message),
         apiError: responseData,
-        logId: responseData?.log_id
+        logId: responseData?.log_id,
       };
       throw apiError;
     }
-    
+
     // 处理其他类型的错误
-    const errorMessage = error instanceof Error 
-      ? error.message 
-      : (typeof error === 'string' ? error : '未知错误');
-    
+    const errorMessage =
+      error instanceof Error
+        ? error.message
+        : typeof error === 'string'
+          ? error
+          : '未知错误';
+
     throw {
       status: 500,
       err: formatErrorMessage(error, message),
       apiError: {
         code: -1,
         msg: errorMessage,
-        error
-      }
+        error,
+      },
     } as ApiError;
   }
-  
+
   /**
    * 执行API请求
    * @param endpoint 请求端点
@@ -127,8 +142,14 @@ export abstract class BaseApiService {
     data?: any | RequestDataFactory,
     needsAuth: boolean = true,
     additionalHeaders?: Record<string, string>,
-    responseType?: 'json' | 'arraybuffer' | 'blob' | 'document' | 'text' | 'stream',
-    retry: boolean = false
+    responseType?:
+      | 'json'
+      | 'arraybuffer'
+      | 'blob'
+      | 'document'
+      | 'text'
+      | 'stream',
+    retry: boolean = false,
   ): Promise<T> {
     // FormData 是一次性流；传入工厂时，每次请求（包括认证重试）都重新创建请求体。
     const requestData = typeof data === 'function' ? data() : data;
@@ -137,19 +158,24 @@ export abstract class BaseApiService {
     let userKey: string;
     let baseUrl: string;
     let isUserKeyProvided: boolean;
-    
+
     if (this.isStdioMode()) {
       // stdio 模式下使用配置中的 userKey
       const config = Config.getInstance();
       userKey = config.feishu.userKey;
       isUserKeyProvided = isConfiguredUserKeyProvided(userKey);
-      
+
       // 安全检查：user 认证模式下，userKey 为默认值 'stdio' 时存在共享缓存键风险
       // 多个 stdio 进程在同一机器上运行时，若都使用默认 'stdio'，会共享同一缓存 token
-      if (config.feishu.authType === 'user' && (!userKey || userKey === 'stdio')) {
-        Logger.warnOnce('[BaseService] user 认证模式下使用默认 userKey "stdio"，多个进程可能共享同一缓存 token。建议通过 FEISHU_USER_KEY 环境变量或 --user-key 参数设置唯一用户标识');
+      if (
+        config.feishu.authType === 'user' &&
+        (!userKey || userKey === 'stdio')
+      ) {
+        Logger.warnOnce(
+          '[BaseService] user 认证模式下使用默认 userKey "stdio"，多个进程可能共享同一缓存 token。建议通过 FEISHU_USER_KEY 环境变量或 --user-key 参数设置唯一用户标识',
+        );
       }
-      
+
       baseUrl = `http://localhost:${config.server.port}`;
     } else {
       // HTTP 模式下从 UserContextManager 读取
@@ -164,10 +190,13 @@ export abstract class BaseApiService {
       config.authType,
       config.requireUserKey,
       isUserKeyProvided,
-      this.isStdioMode() ? 'stdio' : UserContextManager.getInstance().getUserKeyMode()
+      this.isStdioMode()
+        ? 'stdio'
+        : UserContextManager.getInstance().getUserKeyMode(),
     );
-    
+
     const clientKey = AuthUtils.generateClientKey(userKey);
+    let sentToken: string | undefined;
 
     try {
       // 构建请求URL
@@ -175,7 +204,7 @@ export abstract class BaseApiService {
 
       // 准备请求头
       const headers: Record<string, string> = {
-        ...additionalHeaders
+        ...additionalHeaders,
       };
 
       // 如果数据是FormData，合并FormData的headers
@@ -185,13 +214,14 @@ export abstract class BaseApiService {
       } else {
         headers['Content-Type'] = 'application/json';
       }
-      
+
       // 添加认证令牌
       if (needsAuth) {
         const accessToken = await this.getAccessToken(userKey);
+        sentToken = accessToken;
         headers['Authorization'] = `Bearer ${accessToken}`;
       }
-      
+
       // 构建请求配置
       const config: AxiosRequestConfig = {
         method,
@@ -199,40 +229,60 @@ export abstract class BaseApiService {
         headers,
         data: method !== 'GET' ? requestData : undefined,
         params: method === 'GET' ? requestData : undefined,
-        responseType: responseType || 'json'
+        responseType: responseType || 'json',
       };
-      
+
       // 发送请求
-      const response = await axios<ApiResponse<T>>(config);
+      const response = await sendRequest<ApiResponse<T>>(config);
 
       // Feishu can return a JSON error instead of a file, even with HTTP 200.
-      if (responseType === 'stream' && response.data instanceof Readable && !response.headers['content-disposition'] &&
-          response.headers['content-type']?.includes('application/json')) {
+      if (
+        responseType === 'stream' &&
+        response.data instanceof Readable &&
+        !response.headers['content-disposition'] &&
+        response.headers['content-type']?.includes('application/json')
+      ) {
         const data = await readJson(response.data);
-        throw new AxiosError('Expected a file download', undefined, response.config, undefined, { ...response, data });
+        throw new AxiosError(
+          'Expected a file download',
+          undefined,
+          response.config,
+          undefined,
+          { ...response, data },
+        );
       }
-      
+
       // 单条结构化日志：记录请求摘要和响应状态
-      Logger.debug(`[API] ${method} ${endpoint.split('/')[1]} → ${response.status}${
-        response.data?.code !== undefined ? ` (code: ${response.data.code})` : ''
-      }`);
-      
+      Logger.debug(
+        `[API] ${method} ${endpoint.split('/')[1]} → ${response.status}${
+          response.data?.code !== undefined
+            ? ` (code: ${response.data.code})`
+            : ''
+        }`,
+      );
+
       // 对于非JSON响应，直接返回数据
       if (responseType && responseType !== 'json') {
         return response.data as T;
       }
-      
+
       // 检查API错误（仅对JSON响应）
-      if (response.data && typeof response.data.code === 'number' && response.data.code !== 0) {
-        Logger.error(`API返回错误码: ${response.data.code}, HTTP: ${response.status}`);
+      if (
+        response.data &&
+        typeof response.data.code === 'number' &&
+        response.data.code !== 0
+      ) {
+        Logger.error(
+          `API返回错误码: ${response.data.code}, HTTP: ${response.status}`,
+        );
         throw {
           status: response.status,
           err: response.data.msg || 'API返回错误码',
           apiError: response.data,
-          logId: response.data.log_id
+          logId: response.data.log_id,
         } as ApiError;
       }
-      
+
       // 返回数据
       return response.data.data;
     } catch (error) {
@@ -245,7 +295,13 @@ export abstract class BaseApiService {
 
       // 处理授权异常
       if (error instanceof AuthRequiredError) {
-         return this.handleAuthFailure(config.authType==="tenant", clientKey, baseUrl, userKey, error.shouldClearCache);
+        return this.handleAuthFailure(
+          config.authType === 'tenant',
+          clientKey,
+          baseUrl,
+          userKey,
+          error.shouldClearCache,
+        );
       }
 
       if (error instanceof MissingUserKeyError) {
@@ -253,48 +309,82 @@ export abstract class BaseApiService {
       }
 
       // Decode failed downloads before the normal token refresh and error handling.
-      if (error instanceof AxiosError && error.response?.data instanceof Readable) {
+      if (
+        error instanceof AxiosError &&
+        error.response?.data instanceof Readable
+      ) {
         const response = error.response;
         response.data = await readJson(response.data).catch(() => ({
-          code: response.status, msg: response.statusText || 'Download failed',
+          code: response.status,
+          msg: response.statusText || 'Download failed',
         }));
       }
 
       const tokenError = new Set<number>([
-        4001,         // Invalid token, please refresh
-        20006,        // 过期 User Access Token
-        20013,        // get tenant access token fail
-        99991663,     // Invalid access token for authorization (often tenant token)
-        99991668,     // Invalid access token for authorization (user token)
-        99991677,     // user token expire
-        99991669,     // invalid user refresh token
-        99991664,     // invalid app token
-        99991665      // invalid tenant code
+        4001, // Invalid token, please refresh
+        20006, // 过期 User Access Token
+        20013, // get tenant access token fail
+        99991663, // Invalid access token for authorization (often tenant token)
+        99991668, // Invalid access token for authorization (user token)
+        99991677, // user token expire
+        99991669, // invalid user refresh token
+        99991664, // invalid app token
+        99991665, // invalid tenant code
       ]);
       // 处理认证相关错误（401, 403等 或 明确的 token 错误码）
-      if (error instanceof AxiosError && error.response && tokenError.has(Number(error.response.data?.code))) {
-        Logger.warn(`认证失败 (${error.response.status}) code=${error.response.data?.code}`);
+      const code =
+        error instanceof AxiosError
+          ? error.response?.data?.code
+          : (error as ApiError)?.apiError?.code;
+      if (needsAuth && sentToken && tokenError.has(Number(code))) {
+        Logger.warn('[API] Access token rejected', { code });
 
         // 获取配置和token缓存管理器
         const tokenCacheManager = TokenCacheManager.getInstance();
 
         // 如果已经重试过，直接处理认证失败
         if (retry) {
-          return this.handleAuthFailure(config.authType==="tenant", clientKey, baseUrl, userKey);
+          throw Object.assign(
+            new Error(
+              'Access token rejected after refresh. Check authorization.',
+            ),
+            { code },
+          );
         }
 
         // 根据认证类型处理token过期
         if (config.authType === 'tenant') {
-          return this.handleTenantTokenExpired(tokenCacheManager, clientKey, endpoint, method, data, needsAuth, additionalHeaders, responseType);
+          return this.handleTenantTokenExpired(
+            tokenCacheManager,
+            clientKey,
+            endpoint,
+            method,
+            data,
+            needsAuth,
+            additionalHeaders,
+            responseType,
+          );
         } else {
-          return this.handleUserTokenExpired(tokenCacheManager, clientKey, endpoint, method, data, needsAuth, additionalHeaders, responseType,baseUrl, userKey);
+          return this.handleUserTokenExpired(
+            tokenCacheManager,
+            clientKey,
+            endpoint,
+            method,
+            data,
+            needsAuth,
+            additionalHeaders,
+            responseType,
+            baseUrl,
+            userKey,
+            sentToken,
+          );
         }
       }
       // 处理其他错误
-      this.handleApiError(error, `API请求失败 (${endpoint})`);
+      this.handleApiError(error, 'Feishu API request failed');
     }
   }
-  
+
   /**
    * GET请求
    * @param endpoint 请求端点
@@ -302,10 +392,14 @@ export abstract class BaseApiService {
    * @param needsAuth 是否需要认证
    * @returns 响应数据
    */
-  protected async get<T = any>(endpoint: string, params?: any | RequestDataFactory, needsAuth: boolean = true): Promise<T> {
+  protected async get<T = any>(
+    endpoint: string,
+    params?: any | RequestDataFactory,
+    needsAuth: boolean = true,
+  ): Promise<T> {
     return this.request<T>(endpoint, 'GET', params, needsAuth);
   }
-  
+
   /**
    * POST请求
    * @param endpoint 请求端点
@@ -313,10 +407,14 @@ export abstract class BaseApiService {
    * @param needsAuth 是否需要认证
    * @returns 响应数据
    */
-  protected async post<T = any>(endpoint: string, data?: any | RequestDataFactory, needsAuth: boolean = true): Promise<T> {
+  protected async post<T = any>(
+    endpoint: string,
+    data?: any | RequestDataFactory,
+    needsAuth: boolean = true,
+  ): Promise<T> {
     return this.request<T>(endpoint, 'POST', data, needsAuth);
   }
-  
+
   /**
    * PUT请求
    * @param endpoint 请求端点
@@ -324,10 +422,14 @@ export abstract class BaseApiService {
    * @param needsAuth 是否需要认证
    * @returns 响应数据
    */
-  protected async put<T = any>(endpoint: string, data?: any, needsAuth: boolean = true): Promise<T> {
+  protected async put<T = any>(
+    endpoint: string,
+    data?: any,
+    needsAuth: boolean = true,
+  ): Promise<T> {
     return this.request<T>(endpoint, 'PUT', data, needsAuth);
   }
-  
+
   /**
    * PATCH请求
    * @param endpoint 请求端点
@@ -335,10 +437,14 @@ export abstract class BaseApiService {
    * @param needsAuth 是否需要认证
    * @returns 响应数据
    */
-  protected async patch<T = any>(endpoint: string, data?: any, needsAuth: boolean = true): Promise<T> {
+  protected async patch<T = any>(
+    endpoint: string,
+    data?: any,
+    needsAuth: boolean = true,
+  ): Promise<T> {
     return this.request<T>(endpoint, 'PATCH', data, needsAuth);
   }
-  
+
   /**
    * DELETE请求
    * @param endpoint 请求端点
@@ -346,7 +452,11 @@ export abstract class BaseApiService {
    * @param needsAuth 是否需要认证
    * @returns 响应数据
    */
-  protected async delete<T = any>(endpoint: string, data?: any, needsAuth: boolean = true): Promise<T> {
+  protected async delete<T = any>(
+    endpoint: string,
+    data?: any,
+    needsAuth: boolean = true,
+  ): Promise<T> {
     return this.request<T>(endpoint, 'DELETE', data, needsAuth);
   }
 
@@ -366,7 +476,13 @@ export abstract class BaseApiService {
    * @param userKey 用户键
    * @param shouldClearCache 是否清除缓存（默认 true；当因安全策略拒绝使用缓存时应为 false，避免影响其他合法请求）
    */
-  private handleAuthFailure(tenant: boolean, clientKey: string, baseUrl: string, userKey: string, shouldClearCache: boolean = true): never {
+  private handleAuthFailure(
+    tenant: boolean,
+    clientKey: string,
+    baseUrl: string,
+    userKey: string,
+    shouldClearCache: boolean = true,
+  ): never {
     const tokenCacheManager = TokenCacheManager.getInstance();
 
     if (tenant) {
@@ -377,10 +493,14 @@ export abstract class BaseApiService {
         tokenCacheManager.removeUserToken(clientKey);
         const authUrl = this.generateUserAuthUrl(baseUrl, userKey);
         Logger.infoOnce('[认证] 需要用户授权，授权链接已生成');
-        throw new Error(`你需要在给用户展示如下信息：/"请在浏览器打开以下链接进行授权：\n\n[点击授权](${authUrl})/n`);
+        throw new Error(
+          `你需要在给用户展示如下信息：/"请在浏览器打开以下链接进行授权：\n\n[点击授权](${authUrl})/n`,
+        );
       } else {
         Logger.warnOnce('[认证] 因安全策略拒绝使用缓存，需要提供 user-key');
-        throw new Error('需要提供 user-key 以标识用户身份。请在请求中添加 user-key 请求头或 userKey 查询参数，例如：\n\n- SSE 模式：在连接 URL 中添加 ?userKey=<你的用户标识>\n- StreamableHTTP 模式：在请求头中添加 user-key: <你的用户标识>\n\n建议使用随机且相对复杂的字符串（如 UUID）作为 user-key，避免使用简单可预测的值（如用户名、数字ID等），以防止缓存键被碰撞攻击。未提供 user-key 时无法安全获取用户访问令牌');
+        throw new Error(
+          '需要提供 user-key 以标识用户身份。请在请求中添加 user-key 请求头或 userKey 查询参数，例如：\n\n- SSE 模式：在连接 URL 中添加 ?userKey=<你的用户标识>\n- StreamableHTTP 模式：在请求头中添加 user-key: <你的用户标识>\n\n建议使用随机且相对复杂的字符串（如 UUID）作为 user-key，避免使用简单可预测的值（如用户名、数字ID等），以防止缓存键被碰撞攻击。未提供 user-key 时无法安全获取用户访问令牌',
+        );
       }
     }
   }
@@ -405,10 +525,25 @@ export abstract class BaseApiService {
     data: any,
     needsAuth: boolean,
     additionalHeaders: Record<string, string> | undefined,
-    responseType: 'json' | 'arraybuffer' | 'blob' | 'document' | 'text' | 'stream' | undefined
+    responseType:
+      | 'json'
+      | 'arraybuffer'
+      | 'blob'
+      | 'document'
+      | 'text'
+      | 'stream'
+      | undefined,
   ): Promise<T> {
     tokenCacheManager.removeTenantToken(clientKey);
-    return await this.request<T>(endpoint, method, data, needsAuth, additionalHeaders, responseType, true);
+    return await this.request<T>(
+      endpoint,
+      method,
+      data,
+      needsAuth,
+      additionalHeaders,
+      responseType,
+      true,
+    );
   }
 
   /**
@@ -431,19 +566,47 @@ export abstract class BaseApiService {
     data: any,
     needsAuth: boolean,
     additionalHeaders: Record<string, string> | undefined,
-    responseType: 'json' | 'arraybuffer' | 'blob' | 'document' | 'text' | 'stream' | undefined,
+    responseType:
+      | 'json'
+      | 'arraybuffer'
+      | 'blob'
+      | 'document'
+      | 'text'
+      | 'stream'
+      | undefined,
     baseUrl: string,
-    userKey: string
+    userKey: string,
+    sentToken: string,
   ): Promise<T> {
     const tokenStatus = tokenCacheManager.checkUserTokenStatus(clientKey);
 
-    if (tokenStatus.canRefresh && !tokenStatus.isExpired) {
+    if (tokenStatus.canRefresh) {
       const tokenInfo = tokenCacheManager.getUserTokenInfo(clientKey);
-      if (tokenInfo) {
-        tokenInfo.expires_at = Math.floor(Date.now() / 1000) - 1;
-        tokenCacheManager.cacheUserToken(clientKey, tokenInfo, undefined, Logger.maskUserKey(userKey));
+      if (
+        tokenInfo &&
+        tokenInfo.access_token === sentToken &&
+        !tokenStatus.isExpired
+      ) {
+        const expired = {
+          ...tokenInfo,
+          expires_at: Math.floor(Date.now() / 1000) - 1,
+        };
+        tokenCacheManager.cacheUserToken(
+          clientKey,
+          expired,
+          undefined,
+          Logger.maskUserKey(userKey),
+        );
       }
-      return await this.request<T>(endpoint, method, data, needsAuth, additionalHeaders, responseType, true);
+      return await this.request<T>(
+        endpoint,
+        method,
+        data,
+        needsAuth,
+        additionalHeaders,
+        responseType,
+        true,
+      );
     } else {
       tokenCacheManager.removeUserToken(clientKey);
       return this.handleAuthFailure(false, clientKey, baseUrl, userKey);
@@ -464,10 +627,19 @@ export abstract class BaseApiService {
     const redirect_uri = `${redirectBaseUrl}/callback`;
     const authType = config.feishu.authType;
     const enabledIds = config.features.enabledModules;
-    const effectiveModules = ModuleRegistry.getEnabledModules(enabledIds, authType).map(m => m.id);
+    const effectiveModules = ModuleRegistry.getEnabledModules(
+      enabledIds,
+      authType,
+    ).map((m) => m.id);
     const scopeList = getRequiredScopes(effectiveModules, authType);
     const scope = encodeURIComponent(scopeList.join(' '));
-    const state = AuthUtils.encodeState(appId, appSecret, clientKey, redirect_uri, Logger.maskUserKey(userKey));
+    const state = AuthUtils.encodeState(
+      appId,
+      appSecret,
+      clientKey,
+      redirect_uri,
+      Logger.maskUserKey(userKey),
+    );
 
     return `${authBaseUrl}/open-apis/authen/v1/authorize?client_id=${appId}&redirect_uri=${encodeURIComponent(redirect_uri)}&scope=${scope}&state=${encodeURIComponent(state)}`;
   }

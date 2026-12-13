@@ -1,3 +1,4 @@
+import { CursorGuard } from '../../core/pagination.js';
 export type Row = { record_id: string; fields: Record<string, unknown> };
 export type Page = {
   items?: Row[];
@@ -94,13 +95,12 @@ export async function collectPages(
   start?: string,
   limit = 1,
 ) {
-  const seen = new Set<string>();
+  const guard = new CursorGuard(start);
   const rows = new Map<string, Row>();
   let cursor = start;
   let firstTotal: number | undefined;
   let changed = false;
   for (let page = 1; page <= limit; page++) {
-    if (cursor) seen.add(cursor);
     const result = await fetch(cursor);
     if (
       typeof result.has_more !== 'boolean' ||
@@ -115,11 +115,7 @@ export async function collectPages(
       if (rows.has(row.record_id)) changed = true;
       rows.set(row.record_id, row);
     }
-    cursor = result.page_token;
-    if (result.has_more && (!cursor || seen.has(cursor)))
-      throw new Error(
-        'Incomplete pagination: missing or repeated page_token. Start again from the original link.',
-      );
+    cursor = guard.next(result.has_more, result.page_token);
     if (!result.has_more || page === limit) {
       const complete =
         !start &&
@@ -140,4 +136,30 @@ export async function collectPages(
     }
   }
   throw new Error('maxPages must be positive.');
+}
+
+export function confirmRecords(
+  response: unknown,
+  expected: number | string[],
+  deleting = false,
+) {
+  const { records } = (response ?? {}) as {
+    records?: { record_id?: string; deleted?: boolean }[];
+  };
+  const ids = new Set(records?.map((row) => row.record_id));
+  const count = Array.isArray(expected) ? expected.length : expected;
+  if (
+    records?.length !== count ||
+    ids.size !== count ||
+    records.some(
+      (row) => !row.record_id || (deleting && row.deleted !== true),
+    ) ||
+    (Array.isArray(expected) &&
+      (new Set(expected).size !== count || expected.some((id) => !ids.has(id))))
+  ) {
+    throw new Error(
+      'Write outcome unknown: response did not confirm all record IDs. Re-read the table before retrying.',
+    );
+  }
+  return count;
 }

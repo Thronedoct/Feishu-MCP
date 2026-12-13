@@ -1,3 +1,4 @@
+import { CursorGuard } from '../../../core/pagination.js';
 import { Logger } from '../../../utils/logger.js';
 import { AuthService } from '../../../services/feishuAuthService.js';
 import { FeishuBaseApiService } from '../../../services/feishu/FeishuBaseApiService.js';
@@ -49,7 +50,9 @@ export class FeishuFoldService extends FeishuBaseApiService {
         page_token: pageToken,
         page_size: pageSize,
       });
-      Logger.debug(`获取文件夹(${folderToken})中的文件清单成功，文件数量: ${response.files?.length || 0}`);
+      Logger.debug(
+        `获取文件夹(${folderToken})中的文件清单成功，文件数量: ${response.files?.length || 0}`,
+      );
       return response;
     } catch (error) {
       this.handleApiError(error, '获取文件夹中的文件清单失败');
@@ -64,8 +67,13 @@ export class FeishuFoldService extends FeishuBaseApiService {
    */
   public async createFolder(folderToken: string, name: string): Promise<any> {
     try {
-      const response = await this.post('/drive/v1/files/create_folder', { folder_token: folderToken, name });
-      Logger.debug(`文件夹创建成功, token: ${response.token}, url: ${response.url}`);
+      const response = await this.post('/drive/v1/files/create_folder', {
+        folder_token: folderToken,
+        name,
+      });
+      Logger.debug(
+        `文件夹创建成功, token: ${response.token}, url: ${response.url}`,
+      );
       return response;
     } catch (error) {
       this.handleApiError(error, '创建文件夹失败');
@@ -83,7 +91,8 @@ export class FeishuFoldService extends FeishuBaseApiService {
     try {
       Logger.info(`开始获取所有知识空间列表，每页数量: ${pageSize}`);
       const endpoint = '/wiki/v2/spaces';
-      let allItems: any[] = [];
+      const allItems: any[] = [];
+      const guard = new CursorGuard();
       let pageToken: string | undefined = undefined;
       let hasMore = true;
 
@@ -91,22 +100,32 @@ export class FeishuFoldService extends FeishuBaseApiService {
         const params: any = { page_size: pageSize };
         if (pageToken) params.page_token = pageToken;
 
-        Logger.debug(`请求知识空间列表，page_token: ${pageToken || 'null'}, page_size: ${pageSize}`);
+        Logger.debug(
+          `请求知识空间列表，page_token: ${pageToken || 'null'}, page_size: ${pageSize}`,
+        );
         const response = await this.get(endpoint, params);
 
         if (response?.items) {
-          allItems = [...allItems, ...response.items];
+          allItems.push(...response.items);
           hasMore = response.has_more || false;
-          pageToken = response.page_token;
-          Logger.debug(`当前页获取到 ${response.items.length} 个知识空间，累计 ${allItems.length} 个，hasMore: ${hasMore}`);
+          pageToken = guard.next(hasMore, response.page_token);
+          Logger.debug(
+            `当前页获取到 ${response.items.length} 个知识空间，累计 ${allItems.length} 个，hasMore: ${hasMore}`,
+          );
         } else {
           hasMore = false;
-          Logger.warn('知识空间列表响应格式异常:', JSON.stringify(response, null, 2));
+          throw new Error('Malformed Wiki page. Retry the original query.');
         }
       }
 
       Logger.info(`知识空间列表获取完成，共 ${allItems.length} 个空间`);
-      return allItems;
+      const unique = new Map(
+        allItems.map((item, index) => [
+          item.node_token ?? item.space_id ?? index,
+          item,
+        ]),
+      );
+      return [...unique.values()];
     } catch (error) {
       this.handleApiError(error, '获取知识空间列表失败');
     }
@@ -119,11 +138,18 @@ export class FeishuFoldService extends FeishuBaseApiService {
    * @param pageSize 每次分页请求的数量，默认 20
    * @returns 节点对象数组，每项包含 node_token、obj_token、title、obj_type 等字段
    */
-  public async getAllWikiSpaceNodes(spaceId: string, parentNodeToken?: string, pageSize: number = 20): Promise<any> {
+  public async getAllWikiSpaceNodes(
+    spaceId: string,
+    parentNodeToken?: string,
+    pageSize: number = 20,
+  ): Promise<any> {
     try {
-      Logger.info(`开始获取知识空间子节点列表，space_id: ${spaceId}, parent_node_token: ${parentNodeToken || 'null'}`);
+      Logger.info(
+        `开始获取知识空间子节点列表，space_id: ${spaceId}, parent_node_token: ${parentNodeToken || 'null'}`,
+      );
       const endpoint = `/wiki/v2/spaces/${spaceId}/nodes`;
-      let allItems: any[] = [];
+      const allItems: any[] = [];
+      const guard = new CursorGuard();
       let pageToken: string | undefined = undefined;
       let hasMore = true;
 
@@ -132,22 +158,32 @@ export class FeishuFoldService extends FeishuBaseApiService {
         if (parentNodeToken) params.parent_node_token = parentNodeToken;
         if (pageToken) params.page_token = pageToken;
 
-        Logger.debug(`请求知识空间子节点列表，page_token: ${pageToken || 'null'}`);
+        Logger.debug(
+          `请求知识空间子节点列表，page_token: ${pageToken || 'null'}`,
+        );
         const response = await this.get(endpoint, params);
 
         if (response?.items) {
-          allItems = [...allItems, ...response.items];
+          allItems.push(...response.items);
           hasMore = response.has_more || false;
-          pageToken = response.page_token;
-          Logger.debug(`当前页获取到 ${response.items.length} 个子节点，累计 ${allItems.length} 个，hasMore: ${hasMore}`);
+          pageToken = guard.next(hasMore, response.page_token);
+          Logger.debug(
+            `当前页获取到 ${response.items.length} 个子节点，累计 ${allItems.length} 个，hasMore: ${hasMore}`,
+          );
         } else {
           hasMore = false;
-          Logger.warn('知识空间子节点列表响应格式异常:', JSON.stringify(response, null, 2));
+          throw new Error('Malformed Wiki page. Retry the original query.');
         }
       }
 
       Logger.info(`知识空间子节点列表获取完成，共 ${allItems.length} 个节点`);
-      return allItems;
+      const unique = new Map(
+        allItems.map((item, index) => [
+          item.node_token ?? item.space_id ?? index,
+          item,
+        ]),
+      );
+      return [...unique.values()];
     } catch (error) {
       this.handleApiError(error, '获取知识空间子节点列表失败');
     }
@@ -160,7 +196,10 @@ export class FeishuFoldService extends FeishuBaseApiService {
    * @param lang 语言参数，仅当 spaceId 为 'my_library' 时有效，默认 'en'
    * @returns 知识空间信息对象，包含 space_id、name、description 等字段
    */
-  public async getWikiSpaceInfo(spaceId: string, lang: string = 'en'): Promise<any> {
+  public async getWikiSpaceInfo(
+    spaceId: string,
+    lang: string = 'en',
+  ): Promise<any> {
     try {
       const params: any = {};
       if (spaceId === 'my_library') params.lang = lang;
@@ -180,9 +219,15 @@ export class FeishuFoldService extends FeishuBaseApiService {
    * @param parentNodeToken 父节点 Token，不传则在根目录下创建
    * @returns 创建的节点信息，包含 node_token（节点 ID）和 obj_token（关联文档 ID）
    */
-  public async createWikiSpaceNode(spaceId: string, title: string, parentNodeToken?: string): Promise<any> {
+  public async createWikiSpaceNode(
+    spaceId: string,
+    title: string,
+    parentNodeToken?: string,
+  ): Promise<any> {
     try {
-      Logger.info(`开始创建知识空间节点，space_id: ${spaceId}, title: ${title}, parent_node_token: ${parentNodeToken || 'null（根节点）'}`);
+      Logger.info(
+        `开始创建知识空间节点，space_id: ${spaceId}, title: ${title}, parent_node_token: ${parentNodeToken || 'null（根节点）'}`,
+      );
       const endpoint = `/wiki/v2/spaces/${spaceId}/nodes`;
       const payload: any = { title, obj_type: 'docx', node_type: 'origin' };
       if (parentNodeToken) payload.parent_node_token = parentNodeToken;
@@ -190,7 +235,9 @@ export class FeishuFoldService extends FeishuBaseApiService {
       const response = await this.post(endpoint, payload);
 
       const node = response.node;
-      Logger.info(`知识空间节点创建成功，node_token: ${node.node_token}, obj_token: ${node.obj_token}`);
+      Logger.info(
+        `知识空间节点创建成功，node_token: ${node.node_token}, obj_token: ${node.obj_token}`,
+      );
       return node;
     } catch (error) {
       this.handleApiError(error, '创建知识空间节点失败');

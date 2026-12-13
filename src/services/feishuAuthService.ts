@@ -1,3 +1,5 @@
+import { AUTH_TIMEOUT, isTransient } from '../core/client/transport.js';
+import { setTimeout as sleep } from 'node:timers/promises';
 import axios from 'axios';
 import { Config } from '../utils/config.js';
 import { Logger } from '../utils/logger.js';
@@ -13,7 +15,10 @@ export class AuthService {
     try {
       const response = await axios.get(
         `${this.config.feishu.baseUrl}/authen/v1/user_info`,
-        { headers: { Authorization: `Bearer ${access_token}` } }
+        {
+          timeout: AUTH_TIMEOUT,
+          headers: { Authorization: `Bearer ${access_token}` },
+        },
       );
       return response.data;
     } catch (error) {
@@ -23,7 +28,13 @@ export class AuthService {
   }
 
   // 通过授权码换取user_access_token
-  public async getUserTokenByCode({ client_id, client_secret, code, redirect_uri, code_verifier }: {
+  public async getUserTokenByCode({
+    client_id,
+    client_secret,
+    code,
+    redirect_uri,
+    code_verifier,
+  }: {
     client_id: string;
     client_secret: string;
     code: string;
@@ -35,14 +46,18 @@ export class AuthService {
       client_id,
       client_secret,
       code,
-      redirect_uri
+      redirect_uri,
     };
     if (code_verifier) body.code_verifier = code_verifier;
-    const response = await fetch(`${this.config.feishu.baseUrl}/authen/v2/oauth/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
+    const response = await fetch(
+      `${this.config.feishu.baseUrl}/authen/v2/oauth/token`,
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(AUTH_TIMEOUT),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
     const data = await response.json();
     return data;
   }
@@ -56,29 +71,40 @@ export class AuthService {
    * @returns 刷新后的token信息
    * @throws 如果无法获取必要的刷新信息则抛出错误
    */
-  public refreshUserToken(clientKey: string, appId?: string, appSecret?: string): Promise<any> {
+  public refreshUserToken(
+    clientKey: string,
+    appId?: string,
+    appSecret?: string,
+  ): Promise<any> {
     const pending = AuthService.userTokenRefreshes.get(clientKey);
     if (pending) return pending;
-    const refresh = this.refreshUserTokenOnce(clientKey, appId, appSecret)
-      .finally(() => AuthService.userTokenRefreshes.delete(clientKey));
+    const refresh = this.refreshUserTokenOnce(
+      clientKey,
+      appId,
+      appSecret,
+    ).finally(() => AuthService.userTokenRefreshes.delete(clientKey));
     AuthService.userTokenRefreshes.set(clientKey, refresh);
     return refresh;
   }
 
-  private async refreshUserTokenOnce(clientKey: string, appId?: string, appSecret?: string): Promise<any> {
+  private async refreshUserTokenOnce(
+    clientKey: string,
+    appId?: string,
+    appSecret?: string,
+  ): Promise<any> {
     const tokenCacheManager = TokenCacheManager.getInstance();
-    
+
     // 从缓存中获取token信息
     const tokenInfo = tokenCacheManager.getUserTokenInfo(clientKey);
     if (!tokenInfo) {
       throw new Error(`无法获取token信息: ${clientKey}`);
     }
-    
+
     // 获取刷新所需的必要信息
     const actualRefreshToken = tokenInfo.refresh_token;
     const actualAppId = tokenInfo.client_id || appId;
     const actualAppSecret = tokenInfo.client_secret || appSecret;
-    
+
     // 验证必要参数
     if (!actualRefreshToken) {
       throw new Error('无法获取refresh_token，无法刷新用户访问令牌');
@@ -86,37 +112,35 @@ export class AuthService {
     if (!actualAppId || !actualAppSecret) {
       throw new Error('无法获取client_id或client_secret，无法刷新用户访问令牌');
     }
-    
+
     const body = {
       grant_type: 'refresh_token',
       client_id: actualAppId,
       client_secret: actualAppSecret,
-      refresh_token: actualRefreshToken
+      refresh_token: actualRefreshToken,
     };
-    
-    const response = await axios.post(`${this.config.feishu.baseUrl}/authen/v2/oauth/token`, body, {
-      headers: { 'Content-Type': 'application/json' }
-    });
-    const data = response.data;
-    
+
+    const data = await exchangeRefreshToken(this.config.feishu.baseUrl, body);
     if (data && data.access_token && data.expires_in) {
       // 计算过期时间戳
       data.expires_at = Math.floor(Date.now() / 1000) + data.expires_in;
       if (data.refresh_token_expires_in) {
-        data.refresh_token_expires_at = Math.floor(Date.now() / 1000) + data.refresh_token_expires_in;
+        data.refresh_token_expires_at =
+          Math.floor(Date.now() / 1000) + data.refresh_token_expires_in;
       }
-      
+
       // 保留client_id和client_secret（优先使用tokenInfo中的，如果没有则使用实际使用的参数）
+      data.scope ??= tokenInfo.scope;
       data.client_id = actualAppId;
       data.client_secret = actualAppSecret;
-      
+
       // 缓存新的token信息
-      const refreshTtl = data.refresh_token_expires_in || 3600 * 24 * 365; // 默认1年
+      const refreshTtl = data.refresh_token_expires_in || data.expires_in;
       tokenCacheManager.cacheUserToken(clientKey, data, refreshTtl);
-      
+
       return data;
     } else {
-      Logger.warn('[AuthService] 刷新用户访问令牌失败:', data);
+      Logger.warn('[AuthService] Refresh response missing token fields');
       throw new Error('刷新用户访问令牌失败');
     }
   }
@@ -129,7 +153,11 @@ export class AuthService {
    * @param clientKey 客户端缓存键
    * @returns 租户访问令牌
    */
-  public async getTenantAccessToken(appId: string, appSecret: string, clientKey: string): Promise<string> {
+  public async getTenantAccessToken(
+    appId: string,
+    appSecret: string,
+    clientKey: string,
+  ): Promise<string> {
     const tokenCacheManager = TokenCacheManager.getInstance();
 
     const cachedToken = tokenCacheManager.getTenantToken(clientKey);
@@ -142,11 +170,16 @@ export class AuthService {
       const url = `${this.config.feishu.baseUrl}/auth/v3/tenant_access_token/internal`;
       const headers = { 'Content-Type': 'application/json' };
 
-      const response = await axios.post(url, requestData, { headers });
+      const response = await axios.post(url, requestData, {
+        headers,
+        timeout: AUTH_TIMEOUT,
+      });
       const data = response.data;
 
       if (data.code !== 0) {
-        throw new Error(`获取租户访问令牌失败：${data.msg || '未知错误'} (错误码: ${data.code})`);
+        throw new Error(
+          `获取租户访问令牌失败：${data.msg || '未知错误'} (错误码: ${data.code})`,
+        );
       }
 
       if (!data.tenant_access_token) {
@@ -156,7 +189,7 @@ export class AuthService {
       const expire_at = Math.floor(Date.now() / 1000) + (data.expire || 0);
       const tokenInfo = {
         app_access_token: data.tenant_access_token,
-        expires_at: expire_at
+        expires_at: expire_at,
       };
 
       tokenCacheManager.cacheTenantToken(clientKey, tokenInfo, data.expire);
@@ -164,7 +197,10 @@ export class AuthService {
       return data.tenant_access_token;
     } catch (error) {
       Logger.error('获取租户访问令牌失败:', error);
-      throw new Error('获取租户访问令牌失败: ' + (error instanceof Error ? error.message : String(error)));
+      throw new Error(
+        '获取租户访问令牌失败: ' +
+          (error instanceof Error ? error.message : String(error)),
+      );
     }
   }
 
@@ -177,32 +213,96 @@ export class AuthService {
    * @returns 用户访问令牌
    * @throws 如果无法获取有效的token则抛出AuthRequiredError
    */
-  public async getUserAccessToken(clientKey: string, appId?: string, appSecret?: string): Promise<string> {
+  public async getUserAccessToken(
+    clientKey: string,
+    appId?: string,
+    appSecret?: string,
+  ): Promise<string> {
     const tokenCacheManager = TokenCacheManager.getInstance();
-    
+
     // 检查用户token状态
     const tokenStatus = tokenCacheManager.checkUserTokenStatus(clientKey);
-    
+
     if (tokenStatus.isValid && !tokenStatus.shouldRefresh) {
       const cachedToken = tokenCacheManager.getUserToken(clientKey);
       if (cachedToken) {
         return cachedToken;
       }
     }
-    
-    if (tokenStatus.canRefresh && (tokenStatus.isExpired || tokenStatus.shouldRefresh)) {
+
+    if (
+      tokenStatus.canRefresh &&
+      (tokenStatus.isExpired || tokenStatus.shouldRefresh)
+    ) {
       try {
-        const refreshedToken = await this.refreshUserToken(clientKey, appId, appSecret);
+        const refreshedToken = await this.refreshUserToken(
+          clientKey,
+          appId,
+          appSecret,
+        );
         if (refreshedToken && refreshedToken.access_token) {
           return refreshedToken.access_token;
         }
       } catch (error) {
-        Logger.warn('[AuthService] 刷新用户访问令牌失败:', error);
-        tokenCacheManager.removeUserToken(clientKey);
+        if (error instanceof AuthRequiredError) {
+          tokenCacheManager.removeUserToken(clientKey);
+          throw error;
+        }
+        // A proactive refresh must not invalidate a still-usable access token.
+        const valid =
+          tokenCacheManager.checkUserTokenStatus(clientKey).isValid &&
+          tokenCacheManager.getUserToken(clientKey);
+        if (valid) return valid;
+        throw error;
       }
     }
-    
+
     // 没有有效的token或刷新失败，需要用户授权
     throw new AuthRequiredError('user', '需要用户授权');
   }
+}
+
+// Feishu rotates refresh tokens. Only a definite rate-limit response is safe to retry.
+async function exchangeRefreshToken(base: string, body: object) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const { data } = await axios.post(`${base}/authen/v2/oauth/token`, body, {
+        timeout: AUTH_TIMEOUT,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (data?.code) throw refreshError(Number(data.code));
+      return data;
+    } catch (error) {
+      if (!axios.isAxiosError(error)) throw error;
+      const status = error.response?.status;
+      if (
+        status === 429 &&
+        attempt === 0 &&
+        !error.response?.headers['retry-after']
+      ) {
+        await sleep(400);
+        continue;
+      }
+      if (isTransient(error))
+        throw Object.assign(
+          new Error(
+            'Authorization service temporarily unavailable. Retry later.',
+          ),
+          { status: status ?? 503 },
+        );
+      throw refreshError(Number(error.response?.data?.code ?? status ?? 503));
+    }
+  }
+}
+
+function refreshError(code: number) {
+  if ([20026, 20037, 20064].includes(code))
+    return new AuthRequiredError(
+      'user',
+      'Refresh token invalid, expired or revoked.',
+    );
+  return Object.assign(
+    new Error(`Authorization refresh failed (${code}). User grant retained.`),
+    { code },
+  );
 }

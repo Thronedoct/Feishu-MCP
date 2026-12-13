@@ -55,6 +55,7 @@ test('sheet upsert batches large changes and reports partial progress', async ()
     writeCells: async (_sheet: string, ranges: unknown[]) => {
       batches.push(ranges.length);
       if (batches.length === 2) throw new Error('test outage');
+      return { responses: ranges.map(() => ({ updatedCells: 1 })) };
     },
   });
   const records = Array.from({ length: 60 }, (_, i) => ({
@@ -98,7 +99,11 @@ test('sheet upsert writes only supplied columns and appends inside the bounded r
           },
         };
       writes.push(data);
-      return {};
+      return {
+        responses: (data as { valueRanges: unknown[] }).valueRanges.map(() => ({
+          updatedCells: 1,
+        })),
+      };
     },
   });
   const input = [
@@ -145,7 +150,13 @@ test('Base upsert reads every page before writes and reports completed batches o
   let reads = 0,
     mutations = 0;
   Object.assign(service, {
-    listFields: async () => ({items:[{field_name:'Key',type:1},{field_name:'Count',type:2}],has_more:false}),
+    listFields: async () => ({
+      items: [
+        { field_name: 'Key', type: 1 },
+        { field_name: 'Count', type: 2 },
+      ],
+      has_more: false,
+    }),
     searchRecords: async (
       _b: string,
       _t: string,
@@ -165,6 +176,7 @@ test('Base upsert reads every page before writes and reports completed batches o
     },
     updateRecords: async () => {
       mutations++;
+      return { records: [{ record_id: 'rec2' }] };
     },
     createRecords: async () => {
       throw new Error('test outage');

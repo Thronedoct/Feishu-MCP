@@ -196,8 +196,24 @@ export class FeishuSheetsService extends FeishuBaseApiService {
         const batch = writes.slice(i, i + 100) as z.infer<
           typeof ValueRangeSchema
         >[];
-        await this.writeCells(spreadsheet, batch);
-        completedCells += batch.length;
+        const result = (await this.writeCells(spreadsheet, batch)) as {
+          responses?: { updatedCells?: number; updatedRange?: string }[];
+        };
+        const responses = result?.responses;
+        if (
+          responses?.length !== batch.length ||
+          responses.some(
+            (row, index) =>
+              row.updatedCells !== 1 ||
+              (row.updatedRange &&
+                row.updatedRange.split(':')[0] !==
+                  batch[index].range.split(':')[0]),
+          )
+        )
+          throw new Error(
+            'Write outcome unknown. Re-read the affected cells before retrying.',
+          );
+        completedCells += responses.length;
       }
     } catch (error) {
       throw new Error(

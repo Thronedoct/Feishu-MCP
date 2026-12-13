@@ -80,8 +80,14 @@ export class TokenCacheManager {
     this.cache = new Map();
     this.cacheDir = this.resolveCacheDir();
     this.userTokenCacheFile = path.join(this.cacheDir, 'user_token_cache.json');
-    this.tenantTokenCacheFile = path.join(this.cacheDir, 'tenant_token_cache.json');
-    this.scopeVersionCacheFile = path.join(this.cacheDir, 'scope_version_cache.json');
+    this.tenantTokenCacheFile = path.join(
+      this.cacheDir,
+      'tenant_token_cache.json',
+    );
+    this.scopeVersionCacheFile = path.join(
+      this.cacheDir,
+      'scope_version_cache.json',
+    );
     Logger.debug(`Token缓存目录: ${this.cacheDir}`);
 
     // 初始化字段加密模块
@@ -127,7 +133,9 @@ export class TokenCacheManager {
     throw new Error('无法找到可读写的缓存目录');
   }
 
-  public getCacheDir(): string { return this.cacheDir; }
+  public getCacheDir(): string {
+    return this.cacheDir;
+  }
 
   /**
    * 获取TokenCacheManager实例
@@ -156,22 +164,29 @@ export class TokenCacheManager {
       try {
         const raw = fs.readFileSync(this.userTokenCacheFile, 'utf-8');
         const cacheData = JSON.parse(raw);
-        
+
         let loadedCount = 0;
         let decryptedCount = 0;
         for (const key in cacheData) {
           if (key.startsWith('user_access_token:')) {
             // 解密敏感字段
-            const decryptedItem = this.decryptUserTokenSensitiveFields(cacheData[key]);
+            const decryptedItem = this.decryptUserTokenSensitiveFields(
+              cacheData[key],
+            );
             this.cache.set(key, decryptedItem);
             loadedCount++;
-            if (cacheData[key].data?.access_token && FieldEncryption.isEncrypted(cacheData[key].data.access_token)) {
+            if (
+              cacheData[key].data?.access_token &&
+              FieldEncryption.isEncrypted(cacheData[key].data.access_token)
+            ) {
               decryptedCount++;
             }
           }
         }
-        
-        Logger.debug(`已加载用户token缓存，共 ${loadedCount} 条记录，解密 ${decryptedCount} 条加密记录`);
+
+        Logger.debug(
+          `已加载用户token缓存，共 ${loadedCount} 条记录，解密 ${decryptedCount} 条加密记录`,
+        );
       } catch (error) {
         Logger.warn('加载用户token缓存失败:', error);
       }
@@ -194,16 +209,23 @@ export class TokenCacheManager {
         for (const key in cacheData) {
           if (key.startsWith('tenant_access_token:')) {
             // 解密敏感字段
-            const decryptedItem = this.decryptTenantTokenSensitiveFields(cacheData[key]);
+            const decryptedItem = this.decryptTenantTokenSensitiveFields(
+              cacheData[key],
+            );
             this.cache.set(key, decryptedItem);
             loadedCount++;
-            if (cacheData[key].data?.app_access_token && FieldEncryption.isEncrypted(cacheData[key].data.app_access_token)) {
+            if (
+              cacheData[key].data?.app_access_token &&
+              FieldEncryption.isEncrypted(cacheData[key].data.app_access_token)
+            ) {
               decryptedCount++;
             }
           }
         }
-        
-        Logger.debug(`已加载租户token缓存，共 ${loadedCount} 条记录，解密 ${decryptedCount} 条加密记录`);
+
+        Logger.debug(
+          `已加载租户token缓存，共 ${loadedCount} 条记录，解密 ${decryptedCount} 条加密记录`,
+        );
       } catch (error) {
         Logger.warn('加载租户token缓存失败:', error);
       }
@@ -232,7 +254,7 @@ export class TokenCacheManager {
 
     const tokenInfo = cacheItem.data as UserTokenInfo;
     const now = Math.floor(Date.now() / 1000);
-    
+
     // 检查refresh_token是否过期（如果有的话）
     if (tokenInfo.refresh_token && tokenInfo.refresh_token_expires_at) {
       if (tokenInfo.refresh_token_expires_at < now) {
@@ -273,7 +295,7 @@ export class TokenCacheManager {
   public getTenantTokenInfo(key: string): TenantTokenInfo | null {
     const cacheKey = `tenant_access_token:${key}`;
     const cacheItem = this.cache.get(cacheKey);
-    
+
     if (!cacheItem) {
       Logger.debug(`租户token信息未找到: ${key}`);
       return null;
@@ -290,7 +312,6 @@ export class TokenCacheManager {
     Logger.debug(`获取租户token信息成功: ${key}`);
     return cacheItem.data as TenantTokenInfo;
   }
-
 
   /**
    * 删除租户token
@@ -326,33 +347,44 @@ export class TokenCacheManager {
    * @param customTtl 自定义TTL（秒），如果不提供则使用refresh_token的过期时间
    * @returns 是否成功缓存
    */
-  public cacheUserToken(key: string, tokenInfo: UserTokenInfo, customTtl?: number, userKeyHint?: string): boolean {
+  public cacheUserToken(
+    key: string,
+    tokenInfo: UserTokenInfo,
+    customTtl?: number,
+    userKeyHint?: string,
+  ): boolean {
     try {
       const now = Date.now();
       const cacheKey = `user_access_token:${key}`;
-      
+
       // 计算过期时间 - 优先使用refresh_token的过期时间，确保可以刷新
       let expiresAt: number;
       if (customTtl) {
-        expiresAt = now + (customTtl * 1000);
+        expiresAt = now + customTtl * 1000;
       } else if (tokenInfo.refresh_token_expires_at) {
         // 使用refresh_token的过期时间，确保在refresh_token有效期内缓存不会被清除
         expiresAt = tokenInfo.refresh_token_expires_at * 1000; // 转换为毫秒
-        Logger.debug(`使用refresh_token过期时间作为缓存过期时间: ${new Date(expiresAt).toISOString()}`);
+        Logger.debug(
+          `使用refresh_token过期时间作为缓存过期时间: ${new Date(expiresAt).toISOString()}`,
+        );
       } else if (tokenInfo.expires_at) {
         // 如果没有refresh_token_expires_at信息，降级使用access_token的过期时间
         expiresAt = tokenInfo.expires_at * 1000;
-        Logger.warn(`没有refresh_token过期时间戳，使用access_token过期时间: ${new Date(expiresAt).toISOString()}`);
+        Logger.warn(
+          `没有refresh_token过期时间戳，使用access_token过期时间: ${new Date(expiresAt).toISOString()}`,
+        );
       } else {
         // 最后的降级方案：如果没有任何过期时间信息，设置默认的2小时过期
-        expiresAt = now + (2 * 60 * 60 * 1000); // 2小时
+        expiresAt = now + 2 * 60 * 60 * 1000; // 2小时
         Logger.warn(`没有过期时间信息，使用默认2小时作为缓存过期时间`);
       }
 
       // 确定 userKeyHint：优先用传入值（已脱敏），否则保留已有缓存中的 hint
       let resolvedHint = userKeyHint || undefined;
       if (!resolvedHint) {
-        const existing = this.cache.get(cacheKey) as CacheItem<UserTokenInfo> | undefined;
+        const existing = this.cache.get(cacheKey) as
+          | CacheItem<UserTokenInfo>
+          | undefined;
         resolvedHint = existing?.userKeyHint;
       }
 
@@ -365,8 +397,10 @@ export class TokenCacheManager {
 
       this.cache.set(cacheKey, cacheItem);
       this.saveUserTokenCache();
-      
-      Logger.debug(`用户token缓存成功: ${key}, 缓存过期时间: ${new Date(expiresAt).toISOString()}`);
+
+      Logger.debug(
+        `用户token缓存成功: ${key}, 缓存过期时间: ${new Date(expiresAt).toISOString()}`,
+      );
       return true;
     } catch (error) {
       Logger.error(`缓存用户token失败: ${key}`, error);
@@ -381,33 +415,39 @@ export class TokenCacheManager {
    * @param customTtl 自定义TTL（秒），如果不提供则使用token本身的过期时间
    * @returns 是否成功缓存
    */
-  public cacheTenantToken(key: string, tokenInfo: TenantTokenInfo, customTtl?: number): boolean {
+  public cacheTenantToken(
+    key: string,
+    tokenInfo: TenantTokenInfo,
+    customTtl?: number,
+  ): boolean {
     try {
       const now = Date.now();
       const cacheKey = `tenant_access_token:${key}`;
-      
+
       // 计算过期时间
       let expiresAt: number;
       if (customTtl) {
-        expiresAt = now + (customTtl * 1000);
+        expiresAt = now + customTtl * 1000;
       } else if (tokenInfo.expires_at) {
         expiresAt = tokenInfo.expires_at * 1000; // 转换为毫秒
       } else {
         // 如果没有过期时间信息，设置默认的2小时过期
-        expiresAt = now + (2 * 60 * 60 * 1000);
+        expiresAt = now + 2 * 60 * 60 * 1000;
         Logger.warn(`租户token没有过期时间信息，使用默认2小时`);
       }
 
       const cacheItem: CacheItem<TenantTokenInfo> = {
         data: tokenInfo,
         timestamp: now,
-        expiresAt: expiresAt
+        expiresAt: expiresAt,
       };
 
       this.cache.set(cacheKey, cacheItem);
       this.saveTenantTokenCache();
-      
-      Logger.debug(`租户token缓存成功: ${key}, 过期时间: ${new Date(expiresAt).toISOString()}`);
+
+      Logger.debug(
+        `租户token缓存成功: ${key}, 过期时间: ${new Date(expiresAt).toISOString()}`,
+      );
       return true;
     } catch (error) {
       Logger.error(`缓存租户token失败: ${key}`, error);
@@ -422,27 +462,31 @@ export class TokenCacheManager {
    */
   public checkUserTokenStatus(key: string): TokenStatus {
     const tokenInfo = this.getUserTokenInfo(key);
-    
+
     if (!tokenInfo) {
       return {
         isValid: false,
         isExpired: true,
         canRefresh: false,
-        shouldRefresh: false
+        shouldRefresh: false,
       };
     }
 
     const now = Math.floor(Date.now() / 1000);
-    const isExpired = tokenInfo.expires_at ? tokenInfo.expires_at < now : false;
-    const timeToExpiry = tokenInfo.expires_at ? Math.max(0, tokenInfo.expires_at - now) : 0;
-    
+    const isExpired = tokenInfo.expires_at
+      ? tokenInfo.expires_at <= now
+      : false;
+    const timeToExpiry = tokenInfo.expires_at
+      ? Math.max(0, tokenInfo.expires_at - now)
+      : 0;
+
     // 判断是否可以刷新
     const canRefresh = !!(
-      tokenInfo.refresh_token && 
-      tokenInfo.refresh_token_expires_at && 
+      tokenInfo.refresh_token &&
+      tokenInfo.refresh_token_expires_at &&
       tokenInfo.refresh_token_expires_at > now
     );
-    
+
     // 判断是否应该提前刷新（提前5分钟）
     const shouldRefresh = timeToExpiry > 0 && timeToExpiry < 300 && canRefresh;
 
@@ -450,7 +494,7 @@ export class TokenCacheManager {
       isValid: !isExpired,
       isExpired,
       canRefresh,
-      shouldRefresh
+      shouldRefresh,
     };
   }
 
@@ -462,12 +506,12 @@ export class TokenCacheManager {
   public removeUserToken(key: string): boolean {
     const cacheKey = `user_access_token:${key}`;
     const result = this.cache.delete(cacheKey);
-    
+
     if (result) {
       this.saveUserTokenCache();
       Logger.debug(`用户token删除成功: ${key}`);
     }
-    
+
     return result;
   }
 
@@ -477,16 +521,20 @@ export class TokenCacheManager {
    */
   private saveUserTokenCache(): void {
     const cacheData: Record<string, any> = {};
-    
+
     for (const [key, value] of this.cache.entries()) {
       if (key.startsWith('user_access_token:')) {
         // 加密敏感字段后保存
         cacheData[key] = this.encryptUserTokenSensitiveFields(value);
       }
     }
-    
+
     try {
-      fs.writeFileSync(this.userTokenCacheFile, JSON.stringify(cacheData, null, 2), 'utf-8');
+      fs.writeFileSync(
+        this.userTokenCacheFile,
+        JSON.stringify(cacheData, null, 2),
+        'utf-8',
+      );
       Logger.debug('用户token缓存已保存到文件');
     } catch (error) {
       Logger.warn('保存用户token缓存失败:', error);
@@ -499,16 +547,20 @@ export class TokenCacheManager {
    */
   private saveTenantTokenCache(): void {
     const cacheData: Record<string, any> = {};
-    
+
     for (const [key, value] of this.cache.entries()) {
       if (key.startsWith('tenant_access_token:')) {
         // 加密敏感字段后保存
         cacheData[key] = this.encryptTenantTokenSensitiveFields(value);
       }
     }
-    
+
     try {
-      fs.writeFileSync(this.tenantTokenCacheFile, JSON.stringify(cacheData, null, 2), 'utf-8');
+      fs.writeFileSync(
+        this.tenantTokenCacheFile,
+        JSON.stringify(cacheData, null, 2),
+        'utf-8',
+      );
       Logger.debug('租户token缓存已保存到文件');
     } catch (error) {
       Logger.warn('保存租户token缓存失败:', error);
@@ -520,7 +572,9 @@ export class TokenCacheManager {
    * @param cacheItem 缓存项
    * @returns 加密后的缓存项
    */
-  private encryptUserTokenSensitiveFields(cacheItem: CacheItem<UserTokenInfo>): CacheItem<UserTokenInfo> {
+  private encryptUserTokenSensitiveFields(
+    cacheItem: CacheItem<UserTokenInfo>,
+  ): CacheItem<UserTokenInfo> {
     if (!this.fieldEncryption.isEnabled()) {
       return cacheItem; // 未启用加密，直接返回
     }
@@ -533,7 +587,7 @@ export class TokenCacheManager {
         access_token: this.fieldEncryption.encryptField(data.access_token),
         refresh_token: this.fieldEncryption.encryptField(data.refresh_token),
         client_secret: this.fieldEncryption.encryptField(data.client_secret),
-      }
+      },
     };
   }
 
@@ -542,9 +596,11 @@ export class TokenCacheManager {
    * @param cacheItem 缓存项
    * @returns 解密后的缓存项
    */
-  private decryptUserTokenSensitiveFields(cacheItem: CacheItem<UserTokenInfo>): CacheItem<UserTokenInfo> {
+  private decryptUserTokenSensitiveFields(
+    cacheItem: CacheItem<UserTokenInfo>,
+  ): CacheItem<UserTokenInfo> {
     const data = cacheItem.data;
-    
+
     return {
       ...cacheItem,
       data: {
@@ -552,7 +608,7 @@ export class TokenCacheManager {
         access_token: this.fieldEncryption.decryptIfNeeded(data.access_token),
         refresh_token: this.fieldEncryption.decryptIfNeeded(data.refresh_token),
         client_secret: this.fieldEncryption.decryptIfNeeded(data.client_secret),
-      }
+      },
     };
   }
 
@@ -561,7 +617,9 @@ export class TokenCacheManager {
    * @param cacheItem 缓存项
    * @returns 加密后的缓存项
    */
-  private encryptTenantTokenSensitiveFields(cacheItem: CacheItem<TenantTokenInfo>): CacheItem<TenantTokenInfo> {
+  private encryptTenantTokenSensitiveFields(
+    cacheItem: CacheItem<TenantTokenInfo>,
+  ): CacheItem<TenantTokenInfo> {
     if (!this.fieldEncryption.isEnabled()) {
       return cacheItem; // 未启用加密，直接返回
     }
@@ -571,8 +629,10 @@ export class TokenCacheManager {
       ...cacheItem,
       data: {
         ...data,
-        app_access_token: this.fieldEncryption.encryptField(data.app_access_token),
-      }
+        app_access_token: this.fieldEncryption.encryptField(
+          data.app_access_token,
+        ),
+      },
     };
   }
 
@@ -581,15 +641,19 @@ export class TokenCacheManager {
    * @param cacheItem 缓存项
    * @returns 解密后的缓存项
    */
-  private decryptTenantTokenSensitiveFields(cacheItem: CacheItem<TenantTokenInfo>): CacheItem<TenantTokenInfo> {
+  private decryptTenantTokenSensitiveFields(
+    cacheItem: CacheItem<TenantTokenInfo>,
+  ): CacheItem<TenantTokenInfo> {
     const data = cacheItem.data;
-    
+
     return {
       ...cacheItem,
       data: {
         ...data,
-        app_access_token: this.fieldEncryption.decryptIfNeeded(data.app_access_token),
-      }
+        app_access_token: this.fieldEncryption.decryptIfNeeded(
+          data.app_access_token,
+        ),
+      },
     };
   }
 
@@ -604,10 +668,10 @@ export class TokenCacheManager {
     const nowSeconds = Math.floor(now / 1000);
     let cleanedCount = 0;
     const keysToDelete: string[] = [];
-    
+
     for (const [key, cacheItem] of this.cache.entries()) {
       let shouldDelete = false;
-      
+
       if (key.startsWith('user_access_token:')) {
         // 用户token：检查refresh_token是否过期
         const tokenInfo = cacheItem.data as UserTokenInfo;
@@ -631,25 +695,25 @@ export class TokenCacheManager {
           Logger.debug(`清理过期缓存: ${key}`);
         }
       }
-      
+
       if (shouldDelete) {
         keysToDelete.push(key);
       }
     }
-    
+
     // 批量删除
-    keysToDelete.forEach(key => {
+    keysToDelete.forEach((key) => {
       this.cache.delete(key);
       cleanedCount++;
     });
-    
+
     if (cleanedCount > 0) {
       // 分别保存用户和租户缓存
       this.saveUserTokenCache();
       this.saveTenantTokenCache();
       Logger.debug(`清理过期token，删除了 ${cleanedCount} 条记录`);
     }
-    
+
     return cleanedCount;
   }
 
@@ -658,9 +722,12 @@ export class TokenCacheManager {
    */
   private startCacheCleanupTimer(): void {
     // 每5分钟清理一次过期缓存
-    this.cleanupTimerId = setInterval(() => {
-      this.cleanExpiredTokens();
-    }, 5 * 60 * 1000);
+    this.cleanupTimerId = setInterval(
+      () => {
+        this.cleanExpiredTokens();
+      },
+      5 * 60 * 1000,
+    );
     // 不阻止进程在 stdio 模式下自然退出
     this.cleanupTimerId.unref();
 
@@ -673,7 +740,7 @@ export class TokenCacheManager {
    */
   public getAllUserTokenKeys(): string[] {
     const keys: string[] = [];
-    
+
     for (const [key] of this.cache.entries()) {
       if (key.startsWith('user_access_token:')) {
         // 提取clientKey（去掉前缀）
@@ -681,7 +748,7 @@ export class TokenCacheManager {
         keys.push(clientKey);
       }
     }
-    
+
     Logger.debug(`获取到 ${keys.length} 个用户token keys`);
     return keys;
   }
@@ -694,7 +761,7 @@ export class TokenCacheManager {
   public getScopeVersionInfo(clientKey: string): ScopeVersionInfo | null {
     const cacheKey = `scope_version:${clientKey}`;
     const cacheItem = this.cache.get(cacheKey);
-    
+
     if (!cacheItem) {
       Logger.debug(`Scope版本信息未找到: ${clientKey}`);
       return null;
@@ -710,22 +777,27 @@ export class TokenCacheManager {
    * @param scopeVersionInfo scope版本信息
    * @returns 是否成功保存
    */
-  public saveScopeVersionInfo(clientKey: string, scopeVersionInfo: ScopeVersionInfo): boolean {
+  public saveScopeVersionInfo(
+    clientKey: string,
+    scopeVersionInfo: ScopeVersionInfo,
+  ): boolean {
     try {
       const cacheKey = `scope_version:${clientKey}`;
       const now = Date.now();
-      
+
       // scope版本信息永久有效，不设置过期时间
       const cacheItem: CacheItem<ScopeVersionInfo> = {
         data: scopeVersionInfo,
         timestamp: now,
-        expiresAt: Number.MAX_SAFE_INTEGER // 永久有效
+        expiresAt: Number.MAX_SAFE_INTEGER, // 永久有效
       };
 
       this.cache.set(cacheKey, cacheItem);
       this.saveScopeVersionCache();
-      
-      Logger.debug(`Scope版本信息保存成功: ${clientKey}, 版本: ${scopeVersionInfo.scopeVersion}`);
+
+      Logger.debug(
+        `Scope版本信息保存成功: ${clientKey}, 版本: ${scopeVersionInfo.scopeVersion}`,
+      );
       return true;
     } catch (error) {
       Logger.error(`保存Scope版本信息失败: ${clientKey}`, error);
@@ -739,9 +811,12 @@ export class TokenCacheManager {
    * @param currentScopeVersion 当前scope版本号
    * @returns 是否需要校验
    */
-  public shouldValidateScope(clientKey: string, currentScopeVersion: string): boolean {
+  public shouldValidateScope(
+    clientKey: string,
+    currentScopeVersion: string,
+  ): boolean {
     const scopeVersionInfo = this.getScopeVersionInfo(clientKey);
-    
+
     if (!scopeVersionInfo) {
       Logger.debug(`Scope版本信息不存在，需要校验: ${clientKey}`);
       return true;
@@ -749,11 +824,15 @@ export class TokenCacheManager {
 
     // 如果版本号不同，需要重新校验
     if (scopeVersionInfo.validatedVersion !== currentScopeVersion) {
-      Logger.debug(`Scope版本号已更新，需要重新校验: ${clientKey}, 旧版本: ${scopeVersionInfo.validatedVersion}, 新版本: ${currentScopeVersion}`);
+      Logger.debug(
+        `Scope版本号已更新，需要重新校验: ${clientKey}, 旧版本: ${scopeVersionInfo.validatedVersion}, 新版本: ${currentScopeVersion}`,
+      );
       return true;
     }
 
-    Logger.debug(`Scope版本已校验过，无需重复校验: ${clientKey}, 版本: ${currentScopeVersion}`);
+    Logger.debug(
+      `Scope版本已校验过，无需重复校验: ${clientKey}, 版本: ${currentScopeVersion}`,
+    );
     return false;
   }
 
@@ -765,7 +844,7 @@ export class TokenCacheManager {
       try {
         const raw = fs.readFileSync(this.scopeVersionCacheFile, 'utf-8');
         const cacheData = JSON.parse(raw);
-        
+
         let loadedCount = 0;
         for (const key in cacheData) {
           if (key.startsWith('scope_version:')) {
@@ -773,7 +852,7 @@ export class TokenCacheManager {
             loadedCount++;
           }
         }
-        
+
         Logger.debug(`已加载Scope版本缓存，共 ${loadedCount} 条记录`);
       } catch (error) {
         Logger.warn('加载Scope版本缓存失败:', error);
@@ -788,15 +867,19 @@ export class TokenCacheManager {
    */
   private saveScopeVersionCache(): void {
     const cacheData: Record<string, any> = {};
-    
+
     for (const [key, value] of this.cache.entries()) {
       if (key.startsWith('scope_version:')) {
         cacheData[key] = value;
       }
     }
-    
+
     try {
-      fs.writeFileSync(this.scopeVersionCacheFile, JSON.stringify(cacheData, null, 2), 'utf-8');
+      fs.writeFileSync(
+        this.scopeVersionCacheFile,
+        JSON.stringify(cacheData, null, 2),
+        'utf-8',
+      );
       Logger.debug('Scope版本缓存已保存到文件');
     } catch (error) {
       Logger.warn('保存Scope版本缓存失败:', error);

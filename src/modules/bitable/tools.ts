@@ -1,3 +1,4 @@
+import { confirmRecords } from './records.js';
 import { z } from 'zod';
 import { tableTool } from '../tableTools.js';
 import { bitableManagementTools } from './managementTools.js';
@@ -110,7 +111,7 @@ export const bitableTools = [
           action: 'create',
           tableId: p.tableId,
           requested: p.records.length,
-          returned: result?.records?.length,
+          returned: confirmRecords(result, p.records.length),
         },
       };
     },
@@ -133,6 +134,8 @@ export const bitableTools = [
         p.tableId,
         p.records.map((r) => r.fields),
       );
+      if (new Set(p.records.map((r) => r.record_id)).size !== p.records.length)
+        throw new Error('Duplicate record IDs.');
       const result = (await api.updateBitableRecords(
         p.base,
         p.tableId,
@@ -144,7 +147,10 @@ export const bitableTools = [
           action: 'update',
           tableId: p.tableId,
           requested: p.records.length,
-          returned: result?.records?.length,
+          returned: confirmRecords(
+            result,
+            p.records.map((r) => r.record_id),
+          ),
         },
       };
     },
@@ -159,6 +165,8 @@ export const bitableTools = [
     },
     false,
     async (p, api) => {
+      if (new Set(p.recordIds).size !== p.recordIds.length)
+        throw new Error('Duplicate record IDs.');
       const result = (await api.deleteBitableRecords(
         p.base,
         p.tableId,
@@ -170,7 +178,7 @@ export const bitableTools = [
           action: 'delete',
           tableId: p.tableId,
           requested: p.recordIds.length,
-          returned: result?.records?.length,
+          returned: confirmRecords(result, p.recordIds, true),
         },
       };
     },
