@@ -479,7 +479,7 @@ export class Logger {
         if (typeof part === 'object') {
           try {
             logString += this.safeStringify(part) + ' ';
-          } catch (e) {
+          } catch {
             logString += '[Object] ';
           }
         } else {

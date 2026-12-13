@@ -19,6 +19,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm exec eslint src --quiet
       - run: pnpm type-check && pnpm build
       - run: pnpm test && pnpm tools:check
       - run: |

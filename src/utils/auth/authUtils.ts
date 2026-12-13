@@ -7,8 +7,6 @@ import { Logger } from '../logger.js';
  * 提供认证相关的加密和哈希工具方法
  */
 export class AuthUtils {
-
-
   /**
    * 生成客户端缓存键
    *
@@ -25,13 +23,15 @@ export class AuthUtils {
   public static generateClientKey(userKey?: string | null): string {
     const feishuConfig = Config.getInstance().feishu;
     const userPart = userKey ? `:${userKey}` : '';
-    let source = ''
-    if (feishuConfig.authType==="tenant"){
+    let source = '';
+    if (feishuConfig.authType === 'tenant') {
       source = `${feishuConfig.appId}:${feishuConfig.appSecret}`;
-    }else {
+    } else {
       // user 认证模式下，userKey 为空时生成共享键，存在安全隐患
       if (!userKey) {
-        Logger.warnOnce('[AuthUtils] user 认证模式下 userKey 为空，将生成共享缓存键 sha256(appId:appSecret)。不同请求可能共享同一缓存 token，存在安全隐患。请确保通过 user-key 请求头传递用户标识');
+        Logger.warnOnce(
+          '[AuthUtils] user 认证模式下 userKey 为空，将生成共享缓存键 sha256(appId:appSecret)。不同请求可能共享同一缓存 token，存在安全隐患。请确保通过 user-key 请求头传递用户标识',
+        );
       }
       source = `${feishuConfig.appId}:${feishuConfig.appSecret}${userPart}`;
     }
@@ -62,19 +62,31 @@ export class AuthUtils {
    * @param redirectUri 重定向URI（可选）
    * @returns AES-256-GCM 加密并认证的 state 字符串，有效期 15 分钟
    */
-  public static encodeState(appId: string, appSecret: string, clientKey: string, redirectUri?: string, userKeyHint?: string): string {
+  public static encodeState(
+    appId: string,
+    appSecret: string,
+    clientKey: string,
+    redirectUri?: string,
+    userKeyHint?: string,
+  ): string {
     const stateData = {
       appId,
       clientKey,
       redirectUri,
       userKeyHint,
-      timestamp: this.timestamp()
+      timestamp: this.timestamp(),
     };
     const key = crypto.createHash('sha256').update(appSecret).digest();
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-    const encrypted = Buffer.concat([cipher.update(JSON.stringify(stateData), 'utf8'), cipher.final()]);
-    return 'v2.' + Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url');
+    const encrypted = Buffer.concat([
+      cipher.update(JSON.stringify(stateData), 'utf8'),
+      cipher.final(),
+    ]);
+    return (
+      'v2.' +
+      Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url')
+    );
   }
 
   /**
@@ -96,17 +108,35 @@ export class AuthUtils {
       if (encodedState.startsWith('v2.')) {
         const bytes = Buffer.from(encodedState.slice(3), 'base64url');
         const key = crypto.createHash('sha256').update(appSecret).digest();
-        const decipher = crypto.createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+        const decipher = crypto.createDecipheriv(
+          'aes-256-gcm',
+          key,
+          bytes.subarray(0, 12),
+        );
         decipher.setAuthTag(bytes.subarray(12, 28));
-        state = JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8'));
+        state = JSON.parse(
+          Buffer.concat([
+            decipher.update(bytes.subarray(28)),
+            decipher.final(),
+          ]).toString('utf8'),
+        );
       } else {
-        state = JSON.parse(Buffer.from(encodedState, 'base64').toString('utf8'));
+        state = JSON.parse(
+          Buffer.from(encodedState, 'base64').toString('utf8'),
+        );
         if (state.appSecret !== appSecret) return null;
       }
       const age = this.timestamp() - state.timestamp;
-      if (state.appId !== appId || typeof state.clientKey !== 'string' || !Number.isFinite(age) || age < 0 || age > 900) return null;
+      if (
+        state.appId !== appId ||
+        typeof state.clientKey !== 'string' ||
+        !Number.isFinite(age) ||
+        age < 0 ||
+        age > 900
+      )
+        return null;
       return { ...state, appSecret };
-    } catch (error) {
+    } catch {
       return null;
     }
   }

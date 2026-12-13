@@ -14,7 +14,10 @@ Logger.setEnabled(false);
 test('OAuth callback accepts encrypted state and exchanges the code using server credentials', async (t) => {
   const config = Config.getInstance();
   const original = { ...config.feishu };
-  Object.assign(config.feishu, { appId: 'fixture-app', appSecret: 'fixture-secret' });
+  Object.assign(config.feishu, {
+    appId: 'fixture-app',
+    appSecret: 'fixture-secret',
+  });
   let exchanges = 0;
   let writes = 0;
   t.mock.method(
@@ -25,10 +28,16 @@ test('OAuth callback accepts encrypted state and exchanges the code using server
       assert.equal(params.client_id, 'fixture-app');
       assert.equal(params.client_secret, 'fixture-secret');
       assert.equal(params.redirect_uri, 'http://localhost:3333/callback');
-      return { access_token: 'fixture-access', expires_in: 7200 };
+      return {
+        access_token: 'fixture-access',
+        refresh_token: 'fixture-refresh',
+        expires_in: 7200,
+      };
     },
   );
-  t.mock.method(AuthService.prototype, 'getUserInfo', async () => ({ data: { name: 'Fixture' } }));
+  t.mock.method(AuthService.prototype, 'getUserInfo', async () => ({
+    data: { name: 'Fixture' },
+  }));
   t.mock.method(
     TokenCacheManager,
     'getInstance',
@@ -44,7 +53,10 @@ test('OAuth callback accepts encrypted state and exchanges the code using server
     status: () => response,
     send: (html: string) => {
       assert.ok(html.length > 0);
-      assert.doesNotMatch(html, /fixture-secret/);
+      assert.doesNotMatch(
+        html,
+        /fixture-(secret|access|refresh|client)|access_token|refresh_token|raw-pre/,
+      );
     },
   } as unknown as Response;
   try {
@@ -54,11 +66,16 @@ test('OAuth callback accepts encrypted state and exchanges the code using server
       'fixture-client',
       'http://localhost:3333/callback',
     );
-    await callback({ query: { code: 'fixture-code', state } } as unknown as Request, response);
+    await callback(
+      { query: { code: 'fixture-code', state } } as unknown as Request,
+      response,
+    );
     assert.equal(exchanges, 1);
     assert.equal(writes, 1);
     await callback(
-      { query: { code: 'fixture-code', state: 'v2.invalid' } } as unknown as Request,
+      {
+        query: { code: 'fixture-code', state: 'v2.invalid' },
+      } as unknown as Request,
       response,
     );
     assert.equal(exchanges, 1);

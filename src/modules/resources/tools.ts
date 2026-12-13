@@ -35,8 +35,7 @@ const options = {
   pageSize: z.number().int().min(1).max(100).default(20),
   pageToken: z.string().min(1).optional(),
 };
-const schema = z.object(options);
-type Query = z.output<typeof schema>;
+type Query = z.output<z.ZodObject<typeof options>>;
 type Ref = Awaited<ReturnType<typeof resolveResource>>;
 const modules: Record<Exclude<Kind, 'wiki'>, string> = {
   sheet: 'sheets',
